@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "aether_reforged:music.valkyrie_queen",
+    "aether_reforged:music.slider_phase1",
+    "aether_reforged:music.slider_phase2",
+    "aether_reforged:music.sun_phase1",
+    "aether_reforged:music.sun_phase2"
+  ]
+}

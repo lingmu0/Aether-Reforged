@@ -1,0 +1,298 @@
+package net.xuwu.aetherreforged.client.vfx;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.xuwu.aetherreforged.network.ModNetworking;
+import org.joml.Matrix4f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Renders glowing additive 3D ground telegraphs (circles, charge rails, shockwaves, cross sigils, sweeping beams)
+ * and smooth damped camera shake for boss impacts.
+ */
+public final class TelegraphRenderer {
+    private static final List<ActiveTelegraph> TELEGRAPHS = new ArrayList<>();
+    private static float shakeIntensity = 0.0F;
+    private static int shakeTicksRemaining = 0;
+    private static int shakeDurationMax = 1;
+    private static float ambientShake = 0.0F;
+    private static int ambientShakeHold = 0;
+
+    private TelegraphRenderer() {}
+
+    /**
+     * Requests a gentle continuous screen rumble (e.g. during Excalibur charge) that stops immediately when unrefreshed.
+     */
+    public static void requestAmbientShake(float intensity) {
+        if (intensity > ambientShake) {
+            ambientShake = Math.min(0.65F, intensity);
+        }
+        ambientShakeHold = 2;
+    }
+
+    public static void addTelegraph(ModNetworking.ArenaTelegraphPayload payload) {
+        ModNetworking.TelegraphKind kind = ModNetworking.TelegraphKind.byId(payload.kindId());
+        if (kind == ModNetworking.TelegraphKind.CAMERA_SHAKE) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null) {
+                double dist = mc.player.position().distanceTo(new Vec3(payload.x(), payload.y(), payload.z()));
+                float falloff = (float) Math.max(0.0, 1.0 - dist / 42.0);
+                float scaled = payload.radius() * falloff;
+                if (scaled > shakeIntensity || shakeTicksRemaining <= 0) {
+                    shakeIntensity = Math.min(2.2F, scaled);
+                    shakeDurationMax = Math.max(1, payload.durationTicks());
+                    shakeTicksRemaining = shakeDurationMax;
+                }
+            }
+            return;
+        }
+        if (kind == ModNetworking.TelegraphKind.BLOCK_SHOCKWAVE) {
+            BlockShockwaveRenderer.start(
+                    new Vec3(payload.x(), payload.y(), payload.z()),
+                    payload.endX(), payload.radius(), payload.endZ(), payload.endY(),
+                    payload.durationTicks(), payload.argbColor());
+            return;
+        }
+        if (kind == ModNetworking.TelegraphKind.EXCALIBUR_SLASH) {
+            ValkyrieVfxRenderer.addExcaliburSlash(
+                    new Vec3(payload.x(), payload.y(), payload.z()),
+                    new Vec3(payload.endX(), payload.endY(), payload.endZ()),
+                    payload.radius(), payload.durationTicks());
+            ExcaliburImpactFrame.trigger(21);
+            return;
+        }
+        if (kind == ModNetworking.TelegraphKind.CROSS_SANCTUM_GRID) {
+            ValkyrieVfxRenderer.addCrossSanctumGrid(
+                    new Vec3(payload.x(), payload.y(), payload.z()),
+                    payload.endX(), payload.endY(), (int) Math.round(payload.endZ()),
+                    payload.radius(), payload.durationTicks());
+            return;
+        }
+        if (kind == ModNetworking.TelegraphKind.VALKYRIE_SLASH_ARC) {
+            ValkyrieVfxRenderer.addValkyrieSlash(
+                    new Vec3(payload.x(), payload.y(), payload.z()),
+                    new Vec3(payload.endX(), payload.endY(), payload.endZ()),
+                    payload.radius(), payload.durationTicks(), payload.argbColor());
+            return;
+        }
+        TELEGRAPHS.add(new ActiveTelegraph(
+                kind,
+                new Vec3(payload.x(), payload.y(), payload.z()),
+                new Vec3(payload.endX(), payload.endY(), payload.endZ()),
+                payload.radius(),
+                Math.max(1, payload.durationTicks()),
+                payload.argbColor()
+        ));
+    }
+
+    public static void clientTick() {
+        if (Minecraft.getInstance().isPaused()) return;
+        if (shakeTicksRemaining > 0) {
+            shakeTicksRemaining--;
+            if (shakeTicksRemaining == 0) {
+                shakeIntensity = 0.0F;
+            }
+        }
+        if (ambientShakeHold > 0) {
+            ambientShakeHold--;
+            if (ambientShakeHold == 0) {
+                ambientShake = 0.0F;
+            }
+        } else {
+            ambientShake = 0.0F;
+        }
+        TELEGRAPHS.removeIf(t -> ++t.age >= t.duration);
+    }
+
+    public static void clearAll() {
+        TELEGRAPHS.clear();
+        shakeIntensity = 0.0F;
+        shakeTicksRemaining = 0;
+        ambientShake = 0.0F;
+        ambientShakeHold = 0;
+    }
+
+    public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
+        float impactAmp = 0.0F;
+        if (shakeTicksRemaining > 0 && shakeIntensity > 0.001F) {
+            float progress = (float) shakeTicksRemaining / (float) shakeDurationMax;
+            impactAmp = shakeIntensity * progress * 2.2F;
+        }
+        float totalAmp = Math.max(impactAmp, ambientShake * 1.35F);
+        if (totalAmp <= 0.001F) {
+            return;
+        }
+        double time = (Minecraft.getInstance().level != null ? Minecraft.getInstance().level.getGameTime() : 0L) + event.getPartialTick();
+        float yawOffset = (float) (Math.sin(time * 2.9) * totalAmp);
+        float pitchOffset = (float) (Math.cos(time * 3.5) * totalAmp * 0.82F);
+        float rollOffset = (float) (Math.sin(time * 2.2) * totalAmp * 0.58F);
+        event.setYaw(event.getYaw() + yawOffset);
+        event.setPitch(event.getPitch() + pitchOffset);
+        event.setRoll(event.getRoll() + rollOffset);
+    }
+
+    public static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || TELEGRAPHS.isEmpty()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        Vec3 cam = event.getCamera().getPosition();
+        PoseStack poseStack = event.getPoseStack();
+        MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
+        VertexConsumer consumer = bufferSource.getBuffer(RenderType.lightning());
+        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+
+        poseStack.pushPose();
+        poseStack.translate(-cam.x, -cam.y, -cam.z);
+        Matrix4f mat = poseStack.last().pose();
+
+        for (ActiveTelegraph t : TELEGRAPHS) {
+            float progress = Math.min(1.0F, (t.age + partialTick) / t.duration);
+            float alpha = (((t.argb >>> 24) & 0xFF) / 255.0F) * (1.0F - progress * 0.45F);
+            float r = ((t.argb >>> 16) & 0xFF) / 255.0F;
+            float g = ((t.argb >>> 8) & 0xFF) / 255.0F;
+            float b = (t.argb & 0xFF) / 255.0F;
+
+            switch (t.kind) {
+                case SOLAR_MARK, SOLAR_WAVE -> {
+                    Vec3 floor = t.start.add(0, .10, 0);
+                    boolean mark = t.kind == ModNetworking.TelegraphKind.SOLAR_MARK;
+                    double radius = mark ? t.radius : t.end.x + (t.radius - t.end.x) * progress;
+                    GuardSkillVfx.floorRing(consumer, mat, floor, radius, alpha, t.argb & 0xFFFFFF);
+                    GuardSkillVfx.floorRing(consumer, mat, floor, mark ? radius * progress : radius * .89,
+                            alpha * .84F, 0xFFF194);
+                }
+                case SOLAR_RAY -> SolarVoxelFx.ray(consumer, mat, t.start, t.end, t.radius, r, g, b, alpha);
+                case SOLAR_BITS -> SolarVoxelFx.burst(consumer, mat, t.start, t.radius, r, g, b, progress);
+                case CIRCLE -> {
+                    drawRing(consumer, mat, t.start.x, t.start.y + 0.08, t.start.z, t.radius, t.radius * 0.85F, 36, r, g, b, alpha);
+                    float inner = t.radius * progress;
+                    drawRing(consumer, mat, t.start.x, t.start.y + 0.09, t.start.z, inner, Math.max(0.05F, inner - 0.18F), 32, r, g, b, alpha * 0.9F);
+                }
+                case SHOCKWAVE_RING -> {
+                    float outer = Math.max(0.6F, t.radius * progress);
+                    float inner = Math.max(0.1F, outer - 0.85F);
+                    drawRing(consumer, mat, t.start.x, t.start.y + 0.14, t.start.z, outer, inner, 44, r, g, b, alpha);
+                }
+                case CHARGE_LANE -> drawLane(consumer, mat, t.start, t.end, t.radius, r, g, b, alpha);
+                case CROSS_SIGIL -> {
+                    double y = t.start.y + 0.09;
+                    float len = t.radius;
+                    drawFlatRibbon(consumer, mat, t.start.x - len, y, t.start.z, t.start.x + len, y, t.start.z, 0.35F, r, g, b, alpha);
+                    drawFlatRibbon(consumer, mat, t.start.x, y, t.start.z - len, t.start.x, y, t.start.z + len, 0.35F, r, g, b, alpha);
+                    drawRing(consumer, mat, t.start.x, y + 0.01, t.start.z, len * 0.55F, len * 0.45F, 24, r, g, b, alpha);
+                }
+                case LASER_BEAM -> drawBeam(consumer, mat, t.start, t.end, t.radius, r, g, b, alpha);
+                default -> {}
+            }
+        }
+
+        poseStack.popPose();
+        bufferSource.endBatch(RenderType.lightning());
+    }
+
+    private static void drawRing(VertexConsumer vc, Matrix4f mat, double cx, double cy, double cz,
+                                 float outerR, float innerR, int segments, float r, float g, float b, float a) {
+        for (int i = 0; i < segments; i++) {
+            double a0 = (Math.PI * 2.0 * i) / segments;
+            double a1 = (Math.PI * 2.0 * (i + 1)) / segments;
+            float ox0 = (float) (cx + Math.cos(a0) * outerR);
+            float oz0 = (float) (cz + Math.sin(a0) * outerR);
+            float ox1 = (float) (cx + Math.cos(a1) * outerR);
+            float oz1 = (float) (cz + Math.sin(a1) * outerR);
+            float ix0 = (float) (cx + Math.cos(a0) * innerR);
+            float iz0 = (float) (cz + Math.sin(a0) * innerR);
+            float ix1 = (float) (cx + Math.cos(a1) * innerR);
+            float iz1 = (float) (cz + Math.sin(a1) * innerR);
+            float fy = (float) cy;
+            vc.addVertex(mat, ix0, fy, iz0).setColor(r, g, b, a);
+            vc.addVertex(mat, ox0, fy, oz0).setColor(r, g, b, a);
+            vc.addVertex(mat, ox1, fy, oz1).setColor(r, g, b, a);
+            vc.addVertex(mat, ix1, fy, iz1).setColor(r, g, b, a);
+        }
+    }
+
+    private static void drawLane(VertexConsumer vc, Matrix4f mat, Vec3 start, Vec3 end,
+                                 float halfWidth, float r, float g, float b, float a) {
+        double y = Math.min(start.y, end.y) + 0.08;
+        drawFlatRibbon(vc, mat, start.x, y, start.z, end.x, y, end.z, halfWidth, r, g, b, a * 0.7F);
+        drawFlatRibbon(vc, mat, start.x, y + 0.02, start.z, end.x, y + 0.02, end.z, halfWidth * 0.2F, 1.0F, 1.0F, 1.0F, a);
+    }
+
+    private static void drawFlatRibbon(VertexConsumer vc, Matrix4f mat,
+                                       double x0, double y0, double z0,
+                                       double x1, double y1, double z1,
+                                       float halfWidth, float r, float g, float b, float a) {
+        double dx = x1 - x0;
+        double dz = z1 - z0;
+        double len = Math.hypot(dx, dz);
+        if (len < 1.0e-5) {
+            return;
+        }
+        double px = (-dz / len) * halfWidth;
+        double pz = (dx / len) * halfWidth;
+        vc.addVertex(mat, (float) (x0 - px), (float) y0, (float) (z0 - pz)).setColor(r, g, b, a);
+        vc.addVertex(mat, (float) (x0 + px), (float) y0, (float) (z0 + pz)).setColor(r, g, b, a);
+        vc.addVertex(mat, (float) (x1 + px), (float) y1, (float) (z1 + pz)).setColor(r, g, b, a);
+        vc.addVertex(mat, (float) (x1 - px), (float) y1, (float) (z1 - pz)).setColor(r, g, b, a);
+    }
+
+    private static void drawBeam(VertexConsumer vc, Matrix4f mat, Vec3 start, Vec3 end,
+                                 float halfWidth, float r, float g, float b, float a) {
+        Vec3 dir = end.subtract(start);
+        if (dir.lengthSqr() < 1.0e-6) {
+            return;
+        }
+        Vec3 norm = dir.normalize();
+        Vec3 side = norm.cross(new Vec3(0.0, 1.0, 0.0));
+        if (side.lengthSqr() < 1.0e-4) {
+            side = new Vec3(1.0, 0.0, 0.0);
+        } else {
+            side = side.normalize();
+        }
+        Vec3 up = side.cross(norm).normalize();
+        drawBeamPlane(vc, mat, start, end, side.scale(halfWidth), r, g, b, a);
+        drawBeamPlane(vc, mat, start, end, up.scale(halfWidth), r, g, b, a);
+        drawBeamPlane(vc, mat, start, end, side.scale(halfWidth * 0.42), 1.0F, 0.98F, 0.92F, Math.min(1.0F, a * 1.25F));
+        drawBeamPlane(vc, mat, start, end, up.scale(halfWidth * 0.42), 1.0F, 0.98F, 0.92F, Math.min(1.0F, a * 1.25F));
+    }
+
+    private static void drawBeamPlane(VertexConsumer vc, Matrix4f mat, Vec3 s, Vec3 e, Vec3 offset,
+                                      float r, float g, float b, float a) {
+        Vec3 s0 = s.subtract(offset);
+        Vec3 s1 = s.add(offset);
+        Vec3 e1 = e.add(offset);
+        Vec3 e0 = e.subtract(offset);
+        vc.addVertex(mat, (float) s0.x, (float) s0.y, (float) s0.z).setColor(r, g, b, a);
+        vc.addVertex(mat, (float) s1.x, (float) s1.y, (float) s1.z).setColor(r, g, b, a);
+        vc.addVertex(mat, (float) e1.x, (float) e1.y, (float) e1.z).setColor(r, g, b, a);
+        vc.addVertex(mat, (float) e0.x, (float) e0.y, (float) e0.z).setColor(r, g, b, a);
+    }
+
+    private static final class ActiveTelegraph {
+        final ModNetworking.TelegraphKind kind;
+        final Vec3 start;
+        final Vec3 end;
+        final float radius;
+        final int duration;
+        final int argb;
+        int age;
+
+        ActiveTelegraph(ModNetworking.TelegraphKind kind, Vec3 start, Vec3 end, float radius, int duration, int argb) {
+            this.kind = kind;
+            this.start = start;
+            this.end = end;
+            this.radius = radius;
+            this.duration = duration;
+            this.argb = argb;
+        }
+    }
+}

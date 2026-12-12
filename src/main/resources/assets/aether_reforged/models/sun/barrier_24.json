@@ -1,0 +1,76 @@
+{
+  "format_version": "1.9.0",
+  "textures": {
+    "0": "aether_reforged:item/sun/24/24-barrier",
+    "particle": "aether_reforged:item/sun/24/24-barrier"
+  },
+  "elements": [
+    {
+      "name": "blue_panel",
+      "from": [
+        7.99,
+        8,
+        -8
+      ],
+      "to": [
+        8.01,
+        16,
+        24
+      ],
+      "faces": {
+        "east": {
+          "texture": "#0",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#0",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "name": "blue_panel",
+      "from": [
+        7.99,
+        16,
+        -8
+      ],
+      "to": [
+        8.01,
+        24,
+        24
+      ],
+      "faces": {
+        "east": {
+          "texture": "#0",
+          "uv": [
+            0,
+            16,
+            16,
+            0
+          ]
+        },
+        "west": {
+          "texture": "#0",
+          "uv": [
+            0,
+            16,
+            16,
+            0
+          ]
+        }
+      }
+    }
+  ],
+  "display": {}
+}

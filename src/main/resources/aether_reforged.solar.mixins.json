@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.xuwu.aetherreforged.mixin.common",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "PlayerPickaxeMixin",
+    "PlayerChunkSenderMixin",
+    "SunAltarBlockMixin",
+    "SunAltarPacketMixin",
+    "AetherCombatEquipmentMixin",
+    "AetherToolEfficiencyMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

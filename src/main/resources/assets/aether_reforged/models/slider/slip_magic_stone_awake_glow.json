@@ -1,0 +1,24 @@
+{
+	"format_version": "1.9.0",
+	"credit": "Made with Blockbench",
+	"texture_size": [64, 64],
+	"textures": {
+		"2": "aether_reforged:item/slider/slider_awake_glow",
+		"particle": "aether_reforged:item/slider/slider_asleep"
+	},
+	"elements": [
+		{
+			"from": [0, 0, 0],
+			"to": [16, 16, 16],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 8, 8]},
+			"faces": {
+				"north": {"uv": [0, 8, 4, 16], "texture": "#2"},
+				"east": {"uv": [12, 8, 16, 16], "texture": "#2"},
+				"south": {"uv": [8, 8, 12, 16], "texture": "#2"},
+				"west": {"uv": [4, 8, 8, 16], "texture": "#2"},
+				"up": {"uv": [4, 0, 8, 8], "texture": "#2"},
+				"down": {"uv": [8, 0, 12, 8], "texture": "#2"}
+			}
+		}
+	]
+}

@@ -1,0 +1,32 @@
+{
+	"format_version": "1.9.0",
+	"credit": "Made with Blockbench",
+	"textures": {
+		"0": "aether_reforged:item/slider/slider_awake_critical_glow",
+		"particle": "aether_reforged:item/slider/slider_awake_critical_glow"
+	},
+	"elements": [
+		{
+			"from": [0, 7.9995, 0],
+			"to": [16, 8.0005, 16],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 8, 8]},
+			"faces": {
+				"north": {"uv": [4, 0, 8, 7.875], "texture": "#0"},
+				"east": {"uv": [4, 0, 8, 7.875], "texture": "#0"},
+				"south": {"uv": [4, 0, 8, 7.875], "texture": "#0"},
+				"west": {"uv": [4, 0, 8, 7.875], "texture": "#0"},
+				"up": {"uv": [4, 0, 8, 7.875], "texture": "#0"},
+				"down": {"uv": [4, 0, 8, 7.875], "texture": "#0"}
+			}
+		}
+	],
+	"groups": [
+		{
+			"name": "整个",
+			"origin": [8, 8, 8],
+			"scope": 0,
+			"color": 0,
+			"children": [0]
+		}
+	]
+}
