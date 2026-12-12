@@ -1,0 +1,115 @@
+buildscript {
+    repositories {
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'org.spongepowered:mixingradle:0.7-SNAPSHOT'
+    }
+}
+
+plugins {
+    id 'java-library'
+    id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
+}
+
+apply plugin: 'org.spongepowered.mixin'
+
+group = mod_group_id
+version = mod_version
+base { archivesName = mod_id }
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+minecraft {
+    mappings channel: mapping_channel, version: mapping_version
+    copyIdeResources = true
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+        client {
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+        server {
+            property 'forge.enabledGameTestNamespaces', mod_id
+            args '--nogui'
+        }
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+        data {
+            workingDirectory project.file('run-data')
+            args '--mod', mod_id, '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
+        }
+    }
+}
+
+mixin {
+    add sourceSets.main, "${mod_id}.refmap.json"
+    config "${mod_id}.solar.mixins.json"
+    config "${mod_id}.solar_client.mixins.json"
+}
+
+repositories { flatDir { dirs 'libs' } }
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    implementation fg.deobf("local:aether:1.20.1-1.5.2")
+    implementation fg.deobf("local:geckolib:4.8.4")
+    implementation fg.deobf("local:nitrogen:1.0.12")
+    testImplementation files('libs/mclib-20.jar')
+    compileOnly files('libs/mixinextras-common.jar')
+    annotationProcessor files('libs/mixinextras-common.jar')
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [minecraft_version: minecraft_version,
+                             minecraft_version_range: minecraft_version_range,
+                             forge_version: forge_version,
+                             forge_version_range: forge_version_range,
+                             loader_version_range: loader_version_range,
+                             mod_id: mod_id,
+                             mod_name: mod_name,
+                             mod_license: mod_license,
+                             mod_version: mod_version,
+                             mod_authors: mod_authors,
+                             mod_description: mod_description]
+    inputs.properties replaceProperties
+    filteringCharset = 'UTF-8'
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xmaxerrs', '1500']
+}
+jar {
+    manifest.attributes('MixinConfigs': 'aether_reforged.solar.mixins.json,aether_reforged.solar_client.mixins.json')
+    finalizedBy 'reobfJar'
+}
+
+tasks.register('verifyReforged', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'net.xuwu.aetherreforged.AetherReforgedVerificationTest'
+}
+
+tasks.named('check') { dependsOn tasks.named('verifyReforged') }

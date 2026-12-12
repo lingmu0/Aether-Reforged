@@ -1,0 +1,15 @@
+* text=auto
+*.java text eol=lf
+*.json text eol=lf
+*.png binary
+*.jar binary
+gradlew text eol=lf
+*.ogg binary
+*.nbt binary
+*.gz binary
+*.bbmodel text eol=lf
+
+*.ogg binary
+*.nbt binary
+*.gz binary
+*.bbmodel text eol=lf

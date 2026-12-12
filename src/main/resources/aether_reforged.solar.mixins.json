@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "refmap": "aether_reforged.refmap.json",
+  "minVersion": "0.8",
+  "package": "net.xuwu.aetherreforged.mixin.common",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "PlayerPickaxeMixin",
+    "SunAltarBlockMixin",
+    "SunAltarPacketMixin",
+    "AetherCombatEquipmentMixin",
+    "AetherToolEfficiencyMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

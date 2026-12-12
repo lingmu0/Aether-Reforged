@@ -1,0 +1,168 @@
+{
+	"format_version": "1.9.0",
+	"credit": "Aether: Reforged Phase 2 crimson energy ball",
+	"textures": {
+		"0": "aether_reforged:item/slider/energy_core_red",
+		"1": "aether_reforged:item/slider/energy_shell_red",
+		"particle": "aether_reforged:item/slider/energy_core_red"
+	},
+	"elements": [
+		{
+			"name": "energy_core",
+			"from": [
+				5.5,
+				5.5,
+				5.5
+			],
+			"to": [
+				10.5,
+				10.5,
+				10.5
+			],
+			"rotation": {
+				"angle": 0,
+				"axis": "y",
+				"origin": [
+					8,
+					8,
+					8
+				]
+			},
+			"faces": {
+				"north": {
+					"uv": [
+						1,
+						1,
+						15,
+						15
+					],
+					"texture": "#0"
+				},
+				"east": {
+					"uv": [
+						1,
+						1,
+						15,
+						15
+					],
+					"texture": "#0"
+				},
+				"south": {
+					"uv": [
+						1,
+						1,
+						15,
+						15
+					],
+					"texture": "#0"
+				},
+				"west": {
+					"uv": [
+						1,
+						1,
+						15,
+						15
+					],
+					"texture": "#0"
+				},
+				"up": {
+					"uv": [
+						1,
+						1,
+						15,
+						15
+					],
+					"texture": "#0"
+				},
+				"down": {
+					"uv": [
+						1,
+						1,
+						15,
+						15
+					],
+					"texture": "#0"
+				}
+			}
+		},
+		{
+			"name": "energy_shell",
+			"from": [
+				4.5,
+				4.5,
+				4.5
+			],
+			"to": [
+				11.5,
+				11.5,
+				11.5
+			],
+			"rotation": {
+				"angle": 0,
+				"axis": "y",
+				"origin": [
+					8,
+					8,
+					8
+				]
+			},
+			"faces": {
+				"north": {
+					"uv": [
+						0,
+						0,
+						10,
+						10
+					],
+					"texture": "#1"
+				},
+				"east": {
+					"uv": [
+						0,
+						0,
+						10,
+						10
+					],
+					"texture": "#1"
+				},
+				"south": {
+					"uv": [
+						0,
+						0,
+						10,
+						10
+					],
+					"texture": "#1"
+				},
+				"west": {
+					"uv": [
+						0,
+						0,
+						10,
+						10
+					],
+					"texture": "#1"
+				},
+				"up": {
+					"uv": [
+						0,
+						0,
+						10,
+						10
+					],
+					"texture": "#1"
+				},
+				"down": {
+					"uv": [
+						0,
+						0,
+						10,
+						10
+					],
+					"texture": "#1"
+				}
+			}
+		}
+	],
+	"display": {}
+}

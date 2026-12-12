@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "refmap": "aether_reforged.refmap.json",
+  "minVersion": "0.8",
+  "package": "net.xuwu.aetherreforged.mixin.client",
+  "compatibilityLevel": "JAVA_17",
+  "plugin": "net.xuwu.aetherreforged.compat.SolarRendererPlugin",
+  "client": [
+    "BossHealthOverlayMixin",
+    "GuardMusicMixin",
+    "LevelRendererAccessor",
+    "LevelRendererMixin",
+    "LightTextureAccessor",
+    "MinecraftMixin",
+    "RenderChunkMixin",
+    "ChunkRenderDispatcherAccessor",
+    "RenderChunkInfoAccessor",
+    "ViewAreaAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

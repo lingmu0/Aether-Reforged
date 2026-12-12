@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "aether_reforged:bronze_core_shard"
+    },
+    {
+      "item": "aether_reforged:valkyrie_plume"
+    },
+    {
+      "item": "aether:enchanted_dart_shooter"
+    }
+  ],
+  "result": {
+    "item": "aether_reforged:seraph_whistle",
+    "count": 1
+  }
+}

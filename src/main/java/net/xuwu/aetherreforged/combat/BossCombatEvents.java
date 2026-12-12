@@ -1,0 +1,52 @@
+package net.xuwu.aetherreforged.combat;
+
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.xuwu.aetherreforged.core.AetherReforgedConfig;
+import net.xuwu.aetherreforged.core.ModRegistries;
+import net.xuwu.aetherreforged.entity.slider.RemasteredSliderEntity;
+import net.xuwu.aetherreforged.entity.sunspirit.LegendarySunSpiritEntity;
+import net.xuwu.aetherreforged.entity.valkyrie.RemasteredValkyrieQueenEntity;
+
+public final class BossCombatEvents {
+    private BossCombatEvents() {}
+
+    private static AetherReforgedConfig.Protection rules(Entity attacker) {
+        if (attacker instanceof RemasteredSliderEntity) return AetherReforgedConfig.SLIDER;
+        if (attacker instanceof RemasteredValkyrieQueenEntity) return AetherReforgedConfig.QUEEN;
+        if (attacker instanceof LegendarySunSpiritEntity) return AetherReforgedConfig.SUN;
+        return null;
+    }
+
+    @SubscribeEvent
+    public static void onMinionJoin(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+        if (!event.getLevel().isClientSide() && event.getEntity() instanceof com.aetherteam.aether.entity.monster.dungeon.FireMinion minion
+                && minion.targetSelector.getAvailableGoals().stream().noneMatch(g -> g.getGoal() instanceof BossTargets.KeepMobTargetGoal)) {
+            minion.targetSelector.addGoal(0, new BossTargets.KeepMobTargetGoal(minion));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onAttack(LivingHurtEvent event) {
+        Entity attacker = event.getSource().getEntity();
+        var rules = rules(attacker);
+        if (rules == null || attacker == event.getEntity() || !rules.percentEnabled.get()
+                || event.getAmount() <= 0 || event.getSource().is(RemasteredValkyrieQueenEntity.EXCALIBUR_DAMAGE)) return;
+        event.setAmount(event.getAmount() + event.getEntity().getMaxHealth() * rules.percent.get().floatValue());
+    }
+
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void afterHit(LivingDamageEvent event) {
+        if (!(event.getSource().getEntity() instanceof RemasteredValkyrieQueenEntity queen)
+                || event.getAmount() <= 0 || event.getEntity() == queen || !queen.isAlive()
+                || !queen.isBossFight() || queen.level().isClientSide() || !AetherReforgedConfig.QUEEN_SUSTAIN.get()) return;
+        var grace = ModRegistries.VALKYRIE_GRACE.get();
+        var old = queen.getEffect(grace);
+        int stacks = Math.min(AetherReforgedConfig.QUEEN_MAX_STACKS.get(), old == null ? 1 : old.getAmplifier() + 2);
+        queen.addEffect(new MobEffectInstance(grace, AetherReforgedConfig.QUEEN_BUFF_TICKS.get(), stacks - 1, false, false, true));
+        queen.heal(queen.getMaxHealth() * stacks * AetherReforgedConfig.QUEEN_HEAL_PER_STACK.get().floatValue());
+    }
+}

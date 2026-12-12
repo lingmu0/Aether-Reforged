@@ -1,0 +1,60 @@
+{
+  "music.slider_phase1": {
+    "sounds": [
+      {
+        "name": "aether_reforged:music/slider_phase1",
+        "stream": true
+      }
+    ]
+  },
+  "music.slider_phase2": {
+    "sounds": [
+      {
+        "name": "aether_reforged:music/slider_phase2",
+        "stream": true
+      }
+    ]
+  },
+  "music.sun_phase1": {
+    "sounds": [
+      {
+        "name": "aether_reforged:music/sun_phase1",
+        "stream": true
+      }
+    ]
+  },
+  "music.sun_phase2": {
+    "sounds": [
+      {
+        "name": "aether_reforged:music/sun_phase2",
+        "stream": true
+      }
+    ]
+  },
+  "music.valkyrie_queen": {
+    "sounds": [
+      {
+        "name": "aether_reforged:music/valkyrie_queen",
+        "stream": true
+      }
+    ]
+  },
+  "queen.charge": {
+    "subtitle": "subtitle.aether_reforged.queen.charge",
+    "sounds": [
+      {
+        "name": "aether_reforged:queen/charge",
+        "preload": true
+      }
+    ]
+  },
+  "queen.impact": {
+    "subtitle": "subtitle.aether_reforged.queen.impact",
+    "sounds": [
+      {
+        "name": "aether_reforged:queen/impact",
+        "preload": true
+      }
+    ]
+  }
+}

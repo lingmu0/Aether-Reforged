@@ -1,0 +1,1357 @@
+package net.xuwu.aetherreforged;
+
+import com.aetherteam.aether.world.structure.SilverDungeonStructure;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import io.netty.buffer.Unpooled;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.phys.Vec3;
+import net.xuwu.aetherreforged.combat.BossAction;
+import net.xuwu.aetherreforged.combat.BossActionController;
+import net.xuwu.aetherreforged.combat.CombatGeometry;
+import net.xuwu.aetherreforged.entity.sunspirit.SolarAltar;
+import net.xuwu.aetherreforged.entity.sunspirit.SolarArmillary;
+import net.xuwu.aetherreforged.entity.valkyrie.ExcaliburGeometry;
+import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieGuardEntity;
+import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieGuardEntity.Attack;
+import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieGuardEntity.GuardArchetype;
+import net.xuwu.aetherreforged.network.ModNetworking.SeamlessTransferPayload;
+import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumArenaLoader;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import software.bernie.geckolib.core.keyframe.AnimationPoint;
+import software.bernie.geckolib.core.keyframe.Keyframe;
+import software.bernie.geckolib.cache.object.GeoCube;
+import software.bernie.geckolib.loading.json.raw.Model;
+import software.bernie.geckolib.loading.json.typeadapter.KeyFramesAdapter;
+import software.bernie.geckolib.loading.object.BakedAnimations;
+import software.bernie.geckolib.loading.object.BakedModelFactory;
+import software.bernie.geckolib.loading.object.GeometryTree;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.DataInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipFile;
+
+/**
+ * Pure Java verification suite for combat geometry, boss action state machines,
+ * GeckoLib model/animation parity, textures, and Aether dungeon structure overrides.
+ */
+public final class AetherReforgedVerificationTest {
+    public static void main(String[] args) throws Exception {
+        testCombatGeometry();
+        verifyBossNames();
+        var budget = new net.xuwu.aetherreforged.combat.BossDamageBudget();
+        assertTrue(budget.limit(0, 24, 25, 20) == 24, "First hit");
+        assertTrue(budget.limit(0, 20, 25, 20) == 1, "Burst capacity");
+        assertTrue(budget.limit(0, 20, 25, 20) == 0.1F, "Minimum chip");
+        assertTrue(budget.limit(5, 20, 25, 20) == 5, "Five ticks recovery");
+        budget.reset();
+        assertTrue(budget.limit(5, 100, 25, 20) == 25, "Reset capacity");
+        assertTrue(budget.distanceFactor(16,16) == 1 && budget.distanceFactor(20,16) == .5F
+                && budget.distanceFactor(24,16) == 0, "Distance falloff");
+        verifyEncounterGeometry();
+        net.xuwu.aetherreforged.client.vfx.ExcaliburIgnitionTest.verify();
+        testBossActionController();
+        testAssetAndStructureIntegrity();
+        verifySolarArmillary();
+        verifySeamlessTransferCodec();
+        verifyMixins();
+        net.xuwu.aetherreforged.client.vfx.SolarArrivalGateTest.verify();
+        System.out.println("ALL Aether: Reforged verification tests PASSED!");
+    }
+
+    private static void verifyEncounterGeometry() {
+        Vec3 emitter = new Vec3(18, 73.8, -11);
+        // Transform the far face of the actual +Y beam through the renderer's two rotations.
+        for (int x = -38; x <= 38; x++) {
+            for (int z = -38; z <= 38; z++) {
+                Vec3 offset = new Vec3(x, -16.8, z);
+                var aim = CombatGeometry.aimRay(emitter, emitter.add(offset));
+                var end = new Quaternionf().rotateY((float) Math.toRadians(-aim.yaw()))
+                        .rotateX((float) Math.toRadians(aim.pitch())).rotateX((float) (Math.PI / 2))
+                        .transform(new Vector3f(0, aim.length(), 0));
+                assertTrue(end.distance(x, -16.8F, z) < 1.0F / 4096, "Ray must terminate at the fire ring center");
+            }
+        }
+        assertTrue(SolarAltar.wallFraction(20) == 1 && SolarAltar.wallFraction(410) == 0.5F
+                        && SolarAltar.wallFraction(SolarAltar.WALL_LIFE) == 0
+                        && SolarAltar.RETRACT > SolarAltar.WALL_SPAWN + SolarAltar.WALL_LIFE
+                        && SolarAltar.CARD_END >= SolarAltar.RETRACT + SolarAltar.TRAVEL,
+                "Blue wall must close fully before the altar retracts");
+        Vec3 axis = new Vec3(0.6, 0, 0.8);
+        for (int sign : new int[]{-1, 1}) {
+            Vec3 jump = axis.scale(22 * sign).add(0, 2.15, 0);
+            assertTrue(SolarAltar.touchesWall(jump, axis, 27, 4, 1.2F)
+                            && !SolarAltar.touchesWall(jump.add(0, 3, 0), axis, 27, 4, 1.2F)
+                            && !SolarAltar.touchesWall(jump.add(1.6, 0, -1.2), axis, 27, 4, 1.2F),
+                    "Wall contact must follow both visible halves, height and width");
+        }
+        assertTrue(ExcaliburGeometry.insideCut(15, 20, 0.6, 0.8)
+                        && ExcaliburGeometry.insideCut(4, 25, 0, 1)
+                        && !ExcaliburGeometry.insideCut(5, 25, 0, 1)
+                        && !ExcaliburGeometry.insideCut(0, -3, 0, 1),
+                "Cleave must be wider and follow the locked direction");
+        var full = ExcaliburGeometry.pillar(1);
+        assertTrue(full.height() == 42 && full.radiusAt(0) < 1.5 && full.radiusAt(8) > 5 && Math.abs(full.radiusAt(42) - 14) < 1.0e-5,
+                "Fully charged beam must open the roof and widen above it");
+        for (double initial : new double[]{58, 64, 73}) {
+            double y = initial;
+            for (int t = 0; t < 36; t++) y += CombatGeometry.lowHoverVelocity(y, 64);
+            assertTrue(Math.abs(y - 64.75) < 0.01, "Low flight should converge within melee height");
+        }
+    }
+
+    private static void verifyBossNames() throws Exception {
+        Path lang = Path.of("src/main/resources/assets/aether_reforged/lang");
+        for (String locale : List.of("zh_cn", "en_us")) {
+            JsonObject entries = readJson(lang.resolve(locale + ".json"));
+            String prefix = locale.equals("zh_cn") ? "传奇" : "Legendary ";
+            for (String id : List.of("remastered_slider", "remastered_valkyrie_queen", "legendary_sun_spirit")) {
+                String name = entries.get("entity.aether_reforged." + id).getAsString();
+                assertTrue(name.startsWith(prefix), "Legendary boss name missing for " + id);
+                assertTrue(entries.get("item.aether_reforged." + id + "_spawn_egg").getAsString().startsWith(name),
+                        "Egg display name must match " + id);
+                String bar = id.equals("legendary_sun_spirit") ? ".phase2" : ".bossbar";
+                assertTrue(entries.get("entity.aether_reforged." + id + bar).getAsString().equals(name),
+                        "Boss bar display name must match " + id);
+            }
+        }
+    }
+
+    private static void testCombatGeometry() {
+        Vec3 origin = new Vec3(0, 64, 0);
+        double yawSouth = CombatGeometry.yawDegreesToRad(0.0F); // forward = (0, 0, +1)
+
+        // Sector arc check
+        assertTrue(CombatGeometry.isInsideArc(origin, yawSouth, new Vec3(0, 64, 4), 0, 6, Math.toRadians(60), 2.0),
+                "Target directly ahead should be inside arc");
+        assertTrue(!CombatGeometry.isInsideArc(origin, yawSouth, new Vec3(0, 64, -4), 0, 6, Math.toRadians(60), 2.0),
+                "Target behind boss must NOT be inside arc");
+        assertTrue(!CombatGeometry.isInsideArc(origin, yawSouth, new Vec3(0, 64, 9), 0, 6, Math.toRadians(60), 2.0),
+                "Target out of range must NOT be inside arc");
+
+        // Jumpable shockwave ring check
+        assertTrue(CombatGeometry.isInsideShockwaveRing(origin, new Vec3(6, 64.2, 0), 6.0, 1.0, 1.15),
+                "Grounded player on ring radius should be hit");
+        assertTrue(!CombatGeometry.isInsideShockwaveRing(origin, new Vec3(6, 65.5, 0), 6.0, 1.0, 1.15),
+                "Jumping player above clearance height must safely jump over shockwave");
+
+        // OBB forward thrust check
+        assertTrue(CombatGeometry.isInsideObb(origin, yawSouth, new Vec3(0.8, 64.5, 5.5), 6.8, 1.4, -1.0, 2.5),
+                "Target inside lance thrust corridor should be hit");
+        assertTrue(!CombatGeometry.isInsideObb(origin, yawSouth, new Vec3(3.0, 64.5, 5.5), 6.8, 1.4, -1.0, 2.5),
+                "Target sidestepping lance corridor must be missed");
+
+        // Beam distance check
+        double beamDist = CombatGeometry.distanceToSegment(new Vec3(0, 65, 0), new Vec3(0, 65, 20), new Vec3(0.5, 65, 10));
+        assertTrue(Math.abs(beamDist - 0.5) < 1.0e-5, "Beam perpendicular distance should be exact 0.5");
+
+        // Deflection homing assist check
+        Vec3 vel = CombatGeometry.computeDeflectionVelocity(
+                new Vec3(0, 65, 10), new Vec3(0, 65, 0), new Vec3(0.3, 0, -1).normalize(), 1.2, 0.78);
+        assertTrue(Math.abs(vel.length() - 1.2) < 1.0e-4, "Deflection velocity magnitude should match target speed");
+        assertTrue(vel.z < -1.1, "Deflection velocity should reliably aim back toward boss");
+    }
+
+    private static void testBossActionController() {
+        BossActionController ctrl = new BossActionController();
+        BossAction p1Slash = new BossAction("slash", "slash", 4, 3, 2, 20, 0, 8, 1, true, 10);
+        BossAction p2Ultimate = new BossAction("ult", "ult", 6, 4, 4, 40, 0, 20, 2, false, 100);
+        ctrl.register(p1Slash);
+        ctrl.register(p2Ultimate);
+        ctrl.setGlobalCooldown(0);
+
+        Random rng = new Random(42L);
+        BossAction chosenP1 = ctrl.selectNextAction(1, 5.0, rng);
+        assertTrue(chosenP1 != null && chosenP1.id().equals("slash"), "Phase 1 must never select Phase 2 actions");
+
+        AtomicInteger windups = new AtomicInteger();
+        AtomicInteger actives = new AtomicInteger();
+        AtomicInteger recoveries = new AtomicInteger();
+        AtomicInteger completed = new AtomicInteger();
+
+        ctrl.startAction(chosenP1);
+        for (int i = 0; i < chosenP1.totalTicks(); i++) {
+            ctrl.tick(new BossActionController.ActionCallbacks() {
+                @Override public void onActionWindup(BossAction a, int t) { windups.incrementAndGet(); }
+                @Override public void onActionActive(BossAction a, int t) { actives.incrementAndGet(); }
+                @Override public void onActionRecovery(BossAction a, int t) { recoveries.incrementAndGet(); }
+                @Override public void onActionComplete(BossAction a) { completed.incrementAndGet(); }
+            });
+        }
+        assertTrue(windups.get() == 4 && actives.get() == 3 && recoveries.get() == 2 && completed.get() == 1,
+                "Action stage ticks must match exact windup/active/recovery durations");
+        assertTrue(ctrl.getCooldown("slash") == 20, "Completed action must enter cooldown");
+
+        // Uninterruptible action resists soft stagger, yields to forced poise break
+        ctrl.startAction(p2Ultimate);
+        assertTrue(!ctrl.triggerStagger(40, false), "Non-interruptible action should resist soft stagger");
+        assertTrue(ctrl.triggerStagger(40, true), "Forced poise-break stagger must succeed");
+        assertTrue(ctrl.isStaggered(), "Controller should now be staggered");
+    }
+
+    private static void verifyExcaliburDamageType(Path res, Path assets) throws Exception {
+        String messageId = "aether_reforged.valkyrie_excalibur";
+        Path damageTypeFile = res.resolve("data/aether_reforged/damage_type/valkyrie_excalibur.json");
+        assertTrue(Files.isRegularFile(damageTypeFile), "Missing Valkyrie Excalibur damage type");
+        JsonObject damageType = JsonParser.parseString(Files.readString(damageTypeFile)).getAsJsonObject();
+        assertTrue(messageId.equals(damageType.get("message_id").getAsString()), "Excalibur must use its own death message");
+        assertTrue("never".equals(damageType.get("scaling").getAsString()), "Excalibur damage must be independent of difficulty");
+
+        JsonPrimitive damageTypeId = new JsonPrimitive("aether_reforged:valkyrie_excalibur");
+        Path minecraftDamageTags = res.resolve("data/minecraft/tags/damage_type");
+        for (String name : List.of("bypasses_armor", "bypasses_cooldown", "bypasses_enchantments")) {
+            Path tagFile = minecraftDamageTags.resolve(name + ".json");
+            assertTrue(Files.isRegularFile(tagFile), "Missing Minecraft damage type tag " + name);
+            JsonObject tag = JsonParser.parseString(Files.readString(tagFile)).getAsJsonObject();
+            assertTrue(!tag.get("replace").getAsBoolean(), name + " must preserve other entries");
+            assertTrue(tag.getAsJsonArray("values").contains(damageTypeId), name + " must contain the Excalibur damage type");
+        }
+
+        String deathMessageKey = "death.attack." + messageId;
+        for (String locale : List.of("en_us", "zh_cn")) {
+            JsonObject lang = JsonParser.parseString(Files.readString(assets.resolve("lang/" + locale + ".json"))).getAsJsonObject();
+            assertTrue(lang.has(deathMessageKey) && lang.has(deathMessageKey + ".player"),
+                    locale + " must define both Excalibur death messages");
+        }
+    }
+
+    private static void testAssetAndStructureIntegrity() throws Exception {
+        Path res = Path.of("src/main/resources");
+        Path assets = res.resolve("assets/aether_reforged");
+        Path dataAether = res.resolve("data/aether/worldgen/structure");
+
+        // 1. Validate BossRush Slider standalone 3D models (22 JSONs) & textures + BossRush Sun Spirit (26 JSONs) & Solar Sanctum dimension/arena
+        verifyBossRushSliderAssets(assets);
+        verifyBossRushSunAssetsAndSanctum(res, assets);
+        verifyExcaliburDamageType(res, assets);
+        verifyEncounterEffects(assets);
+        verifySolarCombatAndRewards(res, assets);
+        verifyValkyrieGuardAssets(assets);
+        verifyQueenPoses(assets);
+
+        // 2. Validate Valkyrie Queen & Sun Spirit Geo + Animation parity + Texture + Glowmask files
+        verifyBossAssets(assets, "remastered_valkyrie_queen",
+                List.of("idle", "walk", "lance_combo", "lance_charge", "excalibur_ult", "aetherial_dive",
+                        "cast_orbs", "honor_guard", "honor_counter", "wing_barrage", "staggered", "throne_idle", "throne_rise"),
+                List.of("remastered_valkyrie_queen.png", "remastered_valkyrie_queen_glowmask.png",
+                        "remastered_valkyrie_queen_ascended.png", "remastered_valkyrie_queen_ascended_glowmask.png"));
+
+        verifyBossAssets(assets, "remastered_sun_spirit",
+                List.of("idle", "solar_barrage", "flare_whip", "sun_pillars", "fire_minions", "supernova_meteor", "helios_beam", "frost_volley", "phase_transition", "frozen_stagger"),
+                List.of("remastered_sun_spirit.png", "remastered_sun_spirit_glowmask.png", "remastered_sun_spirit_supernova.png", "remastered_sun_spirit_supernova_glowmask.png", "remastered_sun_spirit_frozen.png", "remastered_sun_spirit_frozen_glowmask.png"));
+
+        // 2. Validate item/block/GUI textures & localization
+        for (String rel : List.of(
+                "textures/item/rematch_token.png",
+                "textures/item/seraph_whistle.png",
+                "textures/item/bronze_core_shard.png",
+                "textures/item/valkyrie_plume.png",
+                "textures/item/solar_ember.png",
+                "textures/gui/valkyrie_boss_bar.png",
+                "textures/entity/valkyrie_feather_blade.png",
+                "lang/zh_cn.json",
+                "lang/en_us.json")) {
+            Path p = assets.resolve(rel);
+            assertTrue(Files.exists(p) && Files.size(p) > 0, "Missing or empty asset: " + rel);
+        }
+
+        // 3. Validate Aether dungeon structure overrides & exact 1:1 BossRush Bronze Arena NBT
+        verifyStructureOverride(dataAether.resolve("bronze_dungeon.json"), "aether_reforged:bronze_sanctum");
+        verifySilverThroneRoom(res, dataAether.resolve("silver_dungeon.json"));
+        verifyStructureOverride(dataAether.resolve("gold_dungeon.json"), "aether_reforged:solar_citadel");
+        verifyBronzeArenaNbt(res.resolve("data/aether_reforged/structures/bronze_sanctum_arena.nbt"));
+
+        // 4. Validate Bedrock/GeckoLib animation pitch signs (prevent backwards-arm / double-wing regression!)
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_valkyrie_queen.animation.json"),
+                "honor_guard", "arm_left", true, "Valkyrie honor_guard left arm must raise forward (Bedrock rotX < 0)");
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_valkyrie_queen.animation.json"),
+                "lance_combo", "arm_right", true, "Valkyrie lance_combo right arm must swing/thrust forward (Bedrock rotX < 0)");
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_valkyrie_queen.animation.json"),
+                "lance_combo", "lance", false, "Valkyrie lance_combo lance must counter-pitch forward during thrust (Bedrock rotX > 0)");
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_valkyrie_queen.animation.json"),
+                "lance_charge", "arm_right", true, "Valkyrie lance_charge right arm must thrust forward (Bedrock rotX < 0)");
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_valkyrie_queen.animation.json"),
+                "lance_charge", "lance", false, "Valkyrie lance_charge lance must extend forward horizontally (Bedrock rotX > 0)");
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_valkyrie_queen.animation.json"),
+                "excalibur_ult", "arm_right", true, "Valkyrie excalibur_ult right arm must raise high overhead (Bedrock rotX < 0)");
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_valkyrie_queen.animation.json"),
+                "staggered", "lance", false, "Valkyrie staggered lance must plant straight down inverted (Bedrock rotX > 0)");
+        verifyGeoBoneRestRotation(assets.resolve("geo/entity/remastered_valkyrie_queen.geo.json"),
+                "wing_left_upper", 1, -24.0, "Valkyrie left upper wing rest pose must sweep backward");
+        verifyGeoBoneRestRotation(assets.resolve("geo/entity/remastered_valkyrie_queen.geo.json"),
+                "wing_right_upper", 1, 24.0, "Valkyrie right upper wing rest pose must sweep backward");
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_sun_spirit.animation.json"),
+                "solar_barrage", "arm_right", true, "Sun Spirit solar_barrage right arm must thrust forward (Bedrock rotX < 0)");
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_sun_spirit.animation.json"),
+                "sun_pillars", "arm_left", true, "Sun Spirit sun_pillars left arm must raise forward-up (Bedrock rotX < 0)");
+        verifyBedrockRotationSign(assets.resolve("animations/entity/remastered_sun_spirit.animation.json"),
+                "supernova_meteor", "arm_right", true, "Sun Spirit supernova_meteor right arm must raise forward-up (Bedrock rotX < 0)");
+    }
+
+    private static void verifyValkyrieGuardAssets(Path assets) throws Exception {
+        String id = "valkyrie_guard";
+        Set<Attack> skills = verifyValkyrieGuardKits();
+        var clips = new ArrayList<>(List.of("perch_idle", "leap_down", "idle", "walk", "melee_attack", "death"));
+        assertTrue("melee_attack".equals(Attack.MELEE.animationName()), "Every guard keeps the ordinary melee animation");
+        for (Attack skill : skills) {
+            clips.add(skill.animationName());
+        }
+        verifyBossAssets(assets, id, clips, List.of(id + ".png", id + "_glowmask.png"));
+
+        JsonObject geometry = readJson(assets.resolve("geo/entity/valkyrie_guard.geo.json"))
+                .getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
+        JsonObject description = geometry.getAsJsonObject("description");
+        int atlasWidth = description.get("texture_width").getAsInt();
+        int atlasHeight = description.get("texture_height").getAsInt();
+        JsonArray bones = geometry.getAsJsonArray("bones");
+        var boneNames = new HashSet<String>();
+        for (var entry : bones) {
+            String name = entry.getAsJsonObject().get("name").getAsString();
+            assertTrue(boneNames.add(name), "Duplicate Valkyrie Guard model bone " + name);
+        }
+        for (var entry : bones) {
+            JsonObject bone = entry.getAsJsonObject();
+            assertTrue(!bone.has("parent") || boneNames.contains(bone.get("parent").getAsString()),
+                    "Valkyrie Guard bone has an unknown parent: " + bone.get("name"));
+            if (!bone.has("cubes")) continue;
+            for (var cube : bone.getAsJsonArray("cubes")) {
+                var uv = cube.getAsJsonObject().get("uv");
+                assertTrue(uv.isJsonObject(), "Valkyrie Guard needs per-face UVs to preserve fractional cube details");
+                for (var face : uv.getAsJsonObject().entrySet()) {
+                    JsonArray origin = face.getValue().getAsJsonObject().getAsJsonArray("uv");
+                    JsonArray size = face.getValue().getAsJsonObject().getAsJsonArray("uv_size");
+                    double u = origin.get(0).getAsDouble();
+                    double v = origin.get(1).getAsDouble();
+                    double endU = u + size.get(0).getAsDouble();
+                    double endV = v + size.get(1).getAsDouble();
+                    assertTrue(Math.min(u, endU) >= 0 && Math.max(u, endU) <= atlasWidth
+                                    && Math.min(v, endV) >= 0 && Math.max(v, endV) <= atlasHeight,
+                            "Valkyrie Guard " + face.getKey() + " face is outside the UV atlas: " + bone.get("name"));
+                }
+            }
+        }
+        JsonObject animations = readJson(assets.resolve("animations/entity/valkyrie_guard.animation.json"))
+                .getAsJsonObject("animations");
+        verifyGuardPoses(assets, animations);
+        assertTrue(animations.keySet().stream().filter(clip -> clip.startsWith("skill_")).count() == skills.size(),
+                "The guard animation file must contain one dedicated clip for each simple skill");
+        for (String clip : clips) {
+            JsonObject animation = animations.getAsJsonObject(clip);
+            JsonObject animatedBones = animation.getAsJsonObject("bones");
+            assertTrue(animation.get("animation_length").getAsDouble() > 0 && animatedBones.size() > 0,
+                    "Empty Valkyrie Guard animation " + clip);
+            assertTrue(boneNames.containsAll(animatedBones.keySet()), "Unknown bone in Valkyrie Guard animation " + clip);
+        }
+        var distinctSkillMotions = new HashSet<JsonObject>();
+        for (Attack skill : skills) {
+            JsonObject animation = animations.getAsJsonObject(skill.animationName());
+            assertTrue(!animation.has("loop") || new JsonPrimitive(false).equals(animation.get("loop")),
+                    "Guard skill must play once: " + skill);
+            assertTrue(distinctSkillMotions.add(animation.getAsJsonObject("bones")),
+                    "Guard skill must animate a dedicated motion: " + skill);
+        }
+
+        Path texturePath = assets.resolve("textures/entity/valkyrie_guard.png");
+        BufferedImage texture = ImageIO.read(texturePath.toFile());
+        BufferedImage mask = ImageIO.read(texturePath.resolveSibling("valkyrie_guard_glowmask.png").toFile());
+        assertTrue(texture != null && texture.getWidth() == atlasWidth && texture.getHeight() == atlasHeight,
+                "Guard texture size must match the GeckoLib UV atlas");
+        assertTrue(mask.getWidth() == texture.getWidth() && mask.getHeight() == texture.getHeight(),
+                "Guard glowmask must match the base texture dimensions");
+        try (var original = SilverDungeonStructure.class.getResourceAsStream(
+                "/assets/aether/textures/entity/mobs/valkyrie/valkyrie.png")) {
+            assertTrue(original != null, "Missing Aether Valkyrie source texture");
+            BufferedImage valkyrie = ImageIO.read(original);
+            for (int y = 8; y < 16; y++) {
+                for (int x = 8; x < 16; x++) {
+                    assertTrue(texture.getRGB(x, y) == valkyrie.getRGB(x, y), "Guard face differs from Aether");
+                }
+            }
+        }
+        int glowingPixels = 0;
+        int brightPixels = 0;
+        int paintedPixels = 0;
+        for (int y = 0; y < texture.getHeight(); y++) {
+            for (int x = 0; x < texture.getWidth(); x++) {
+                boolean painted = texture.getRGB(x, y) >>> 24 > 0;
+                if (painted) paintedPixels++;
+                if (mask.getRGB(x, y) >>> 24 > 0) {
+                    assertTrue(painted, "Guard glowmask may only light painted texture pixels");
+                    glowingPixels++;
+                    int pixel = mask.getRGB(x, y);
+                    if ((pixel >>> 24) >= 128 && ((pixel >> 16) & 255) > 200 && ((pixel >> 8) & 255) > 180) {
+                        brightPixels++;
+                    }
+                }
+            }
+        }
+        assertTrue(brightPixels > 0 && glowingPixels < paintedPixels, "Guard glowmask must light bright accents selectively");
+        assertTrue("minecraft:item/template_spawn_egg".equals(readJson(assets.resolve("models/item/valkyrie_guard_spawn_egg.json"))
+                .get("parent").getAsString()), "Missing Valkyrie Guard spawn egg model");
+
+        for (String locale : List.of("en_us", "zh_cn")) {
+            JsonObject lang = readJson(assets.resolve("lang/" + locale + ".json"));
+            for (String key : List.of("entity.aether_reforged.valkyrie_guard", "item.aether_reforged.valkyrie_guard_spawn_egg",
+                    "message.aether_reforged.valkyrie_gauntlet_begin", "message.aether_reforged.valkyrie_gauntlet_active",
+                    "message.aether_reforged.valkyrie_gauntlet_wave", "message.aether_reforged.valkyrie_gauntlet_cleared",
+                    "message.aether_reforged.valkyrie_interact_first", "message.aether_reforged.valkyrie_duel_begin")) {
+                assertTrue(lang.has(key) && !lang.get(key).getAsString().isBlank(), locale + " lacks " + key);
+            }
+            String expectedName = "zh_cn".equals(locale) ? "武神近卫" : "Valkyrie Guard";
+            assertTrue(expectedName.equals(lang.get("entity.aether_reforged.valkyrie_guard").getAsString()),
+                    locale + " Valkyrie Guard name mismatch");
+            assertTrue(lang.get("message.aether_reforged.valkyrie_gauntlet_wave").getAsString().contains("%s"),
+                    locale + " must display the active guard pair number");
+
+            var distinctTitles = new HashSet<String>();
+            for (GuardArchetype archetype : GuardArchetype.values()) {
+                String title = guardTranslation(lang, locale, archetype.translationKey());
+                assertTrue(!title.equals(expectedName) && distinctTitles.add(title),
+                        locale + " needs a unique title for " + archetype);
+            }
+            var distinctAttackNames = new HashSet<String>();
+            distinctAttackNames.add(guardTranslation(lang, locale, Attack.MELEE.translationKey()));
+            for (Attack skill : skills) {
+                assertTrue(distinctAttackNames.add(guardTranslation(lang, locale, skill.translationKey())),
+                        locale + " needs a unique name for " + skill);
+            }
+        }
+    }
+
+    private static void verifyLanceSocket(GeoCube cube, Direction face, float y) {
+        for (var quad : cube.quads()) {
+            if (quad == null || quad.direction() != face) continue;
+            var center = new Vector3f();
+            for (var vertex : quad.vertices()) center.add(vertex.position());
+            center.mul(16.0F / quad.vertices().length);
+            assertTrue(center.distance(8.8F, y, -1.0F) < 0.001F, "Detached lance effect at " + center);
+            return;
+        }
+        throw new AssertionError("Missing lance attachment face " + face);
+    }
+
+    private static void verifySolarCombatAndRewards(Path res, Path assets) throws Exception {
+        var song = readJson(assets.resolve("sounds.json")).getAsJsonObject("music.valkyrie_queen")
+                .getAsJsonArray("sounds").get(0).getAsJsonObject();
+        assertTrue(song.get("stream").getAsBoolean()
+                && song.get("name").getAsString().equals("aether_reforged:music/valkyrie_queen"),
+                "Queen battle music must stream from its own sound event");
+        var musicTag = readJson(res.resolve("data/aether/tags/sound_event/boss_music.json"));
+        assertTrue(!musicTag.get("replace").getAsBoolean() && musicTag.getAsJsonArray("values")
+                .contains(new JsonPrimitive("aether_reforged:music.valkyrie_queen")),
+                "Guard and queen music must both keep Aether boss music treatment");
+        try (var track = Files.newInputStream(assets.resolve("sounds/music/valkyrie_queen.ogg"))) {
+            assertTrue("OggS".equals(new String(track.readNBytes(4), StandardCharsets.US_ASCII)), "Queen BGM format");
+        }
+        var clips = readJson(assets.resolve("animations/entity/remastered_sun_spirit.animation.json"))
+                .getAsJsonObject("animations");
+        var durations = java.util.Map.of("solar_barrage", 50, "frost_volley", 54, "flare_whip", 46,
+                "sun_pillars", 50, "fire_minions", 36, "supernova_meteor", 58, "helios_beam", 88,
+                "phase_transition", 42);
+        for (var entry : durations.entrySet()) {
+            var clip = clips.getAsJsonObject(entry.getKey());
+            assertTrue(Math.round(clip.get("animation_length").getAsDouble() * 20) == entry.getValue()
+                    && !clip.get("loop").getAsBoolean(), "Incorrect action length or loop for " + entry.getKey());
+        }
+        var keys = JsonParser.parseString(Files.readString(assets.resolve("vfx/solar_focus.json"))).getAsJsonArray();
+        int last = -1;
+        boolean release = false;
+        for (var el : keys) {
+            var row = el.getAsJsonArray();
+            int tick = row.get(0).getAsInt();
+            assertTrue(tick > last && row.size() == 4, "Invalid solar focus track");
+            last = tick;
+            if (tick == 10) release = row.get(1).getAsFloat() > 1 && row.get(3).getAsFloat() > 1;
+        }
+        assertTrue(release && last == 20, "Solar aperture must expand on release, then recover");
+        BufferedImage hud = ImageIO.read(assets.resolve("textures/gui/solar_boss_bar.png").toFile());
+        assertTrue(hud.getWidth() == 256 && hud.getHeight() == 128, "Wrong solar HUD atlas dimensions");
+        for (int y : new int[]{32, 42, 64, 70, 74, 117}) {
+            assertTrue(hud.getRGB(112, y) >>> 24 != 0, "Missing solar HUD row " + y);
+        }
+        for (String item : List.of("bronze_core_shard", "valkyrie_plume", "rematch_token", "seraph_whistle")) {
+            BufferedImage icon = ImageIO.read(assets.resolve("textures/item/" + item + ".png").toFile());
+            assertTrue(icon.getWidth() == 16 && icon.getHeight() == 16, "Expected 16px icon for " + item);
+        }
+        var recipe = readJson(res.resolve("data/aether_reforged/recipes/seraph_whistle.json"));
+        var inputs = new java.util.HashSet<String>();
+        recipe.getAsJsonArray("ingredients").forEach(e -> inputs.add(e.getAsJsonObject().get("item").getAsString()));
+        assertTrue(inputs.equals(Set.of("aether_reforged:bronze_core_shard", "aether_reforged:valkyrie_plume",
+                "aether:enchanted_dart_shooter")) && recipe.getAsJsonObject("result").get("item")
+                .getAsString().equals("aether_reforged:seraph_whistle"), "Wrong feather shooter recipe");
+        var placement = readJson(res.resolve("data/aether/worldgen/structure_set/bronze_dungeon.json"))
+                .getAsJsonObject("placement");
+        assertTrue(placement.get("spacing").getAsInt() > Math.max(6, placement.get("separation").getAsInt()),
+                "Bronze dungeon spacing should be larger than the original");
+    }
+
+    private static void verifyEncounterEffects(Path assets) throws Exception {
+        var sounds = readJson(assets.resolve("sounds.json"));
+        for (String sound : List.of("charge", "impact")) {
+            var name = sounds.getAsJsonObject("queen." + sound).getAsJsonArray("sounds")
+                    .get(0).getAsJsonObject().get("name").getAsString();
+            assertTrue(name.equals("aether_reforged:queen/" + sound), "Missing queen sound " + sound);
+            try (var in = Files.newInputStream(assets.resolve("sounds/queen/" + sound + ".ogg"))) {
+                assertTrue(new String(in.readNBytes(4), StandardCharsets.US_ASCII).equals("OggS"), "Invalid audio " + sound);
+            }
+        }
+        var pieces = JsonParser.parseString(Files.readString(assets.resolve("vfx/solar_fracture.json"))).getAsJsonArray();
+        int core = 0, eye = 0;
+        for (var el : pieces) {
+            var piece = el.getAsJsonObject();
+            boolean center = piece.get("core").getAsBoolean();
+            if (center) core++; else eye++;
+            for (String track : List.of("p", "r", "s")) {
+                var keys = piece.getAsJsonArray(track);
+                float previous = -1;
+                for (var item : keys) {
+                    var key = item.getAsJsonArray();
+                    float tick = key.get(0).getAsFloat();
+                    assertTrue(key.size() == 4 && tick > previous && tick <= 120, "Invalid fracture timeline " + track);
+                    previous = tick;
+                }
+            }
+            var scale = piece.getAsJsonArray("s");
+            assertTrue(scale.get(0).getAsJsonArray().get(1).getAsFloat() == 0
+                            && scale.get(scale.size() - 1).getAsJsonArray().get(1).getAsFloat() == 0,
+                    "Ice must appear and disappear within the death sequence");
+        }
+        assertTrue(core == 12 && eye == 79, "Missing solar fracture pieces");
+        var effects = ValkyrieGuardEntity.GuardEffect.values();
+        for (int i = 0; i < effects.length; i++) {
+            assertTrue(ValkyrieGuardEntity.GuardEffect.byId(10 + i) == effects[i], "Changed guard effect wire ID");
+        }
+    }
+
+    private static void verifyQueenPoses(Path assets) throws Exception {
+        var gson = software.bernie.geckolib.util.JsonUtil.GEO_GSON;
+        var raw = gson.fromJson(readJson(assets.resolve("geo/entity/remastered_valkyrie_queen.geo.json")), Model.class);
+        var model = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(raw));
+        var lance = model.getBone("lance").orElseThrow();
+        assertTrue(lance.getParent().getName().equals("forearm_right") && lance.getChildBones().isEmpty()
+                        && Math.abs(lance.getPivotX() - 8.8F) < 0.001F && lance.getPivotZ() == -1.0F,
+                "Held and thrown lance must share a single centered mesh");
+        var cubes = lance.getCubes();
+        verifyLanceSocket(cubes.get(0), Direction.DOWN, 10);
+        verifyLanceSocket(cubes.get(4), Direction.DOWN, 29);
+        verifyLanceSocket(cubes.get(cubes.size() - 1), Direction.UP, 67);
+        var animations = readJson(assets.resolve("animations/entity/remastered_valkyrie_queen.animation.json")).getAsJsonObject("animations");
+        var baked = gson.fromJson(animations, BakedAnimations.class);
+        for (String name : List.of("throne_idle", "throne_rise", "aetherial_dive",
+                "lance_charge", "twin_seraph_cross", "excalibur_ult")) {
+            var clip = baked.getAnimation(name);
+            boolean dive = name.equals("aetherial_dive");
+            if (dive) assertTrue(clip.length() == 66, "Dive animation must match the 30 + 16 + 20 tick action");
+            for (double tick = 0; tick <= clip.length(); tick += 0.5) {
+                var rotations = new HashMap<String, Quaternionf>();
+                for (var animation : clip.boneAnimations()) {
+                    var frames = animation.rotationKeyFrames();
+                    var bone = model.getBone(animation.boneName()).orElseThrow();
+                    var q = new Quaternionf().rotationZYX(bone.getRotZ() + sample(frames.zKeyframes(), tick),
+                            bone.getRotY() + sample(frames.yKeyframes(), tick), bone.getRotX() + sample(frames.xKeyframes(), tick));
+                    assertTrue(q.isFinite(), "Nonfinite joint in " + name);
+                    rotations.put(animation.boneName(), q);
+                }
+                boolean windup = (name.equals("lance_charge") && tick >= 12 && tick <= 21)
+                        || (name.equals("twin_seraph_cross") && tick >= 10 && tick <= 23);
+                if (windup || (name.equals("excalibur_ult") && tick >= 17 && tick <= 137)) {
+                    var chest = new Quaternionf(rotations.get("body")).mul(rotations.get("torso"));
+                    var point = new Quaternionf(chest).mul(rotations.get("arm_right")).mul(rotations.get("forearm_right"))
+                            .mul(rotations.get("lance")).transform(new Vector3f(0, 1, 0));
+                    if (windup) {
+                        var hand = new Quaternionf(chest).mul(rotations.get("arm_left")).mul(rotations.get("forearm_left"))
+                                .transform(new Vector3f(0, -1, 0));
+                        var gaze = new Quaternionf(chest).mul(rotations.get("head")).transform(new Vector3f(0, 0, -1));
+                        assertTrue(point.z < -.999F && hand.dot(point) > .999F && gaze.dot(point) > .999F,
+                                "Charge aim mismatch in " + name + " at " + tick + ": " + point + hand + gaze);
+                    } else {
+                        assertTrue(point.y > .999F, "Lance must be vertical during charge at " + tick + ": " + point);
+                    }
+                }
+                if (name.startsWith("throne_") && (tick == 0 || name.equals("throne_idle"))) {
+                    for (String side : List.of("left", "right")) {
+                        var thigh = rotations.get("leg_" + side);
+                        var knee = thigh.transform(new Vector3f(0, -14.5F, 0.2F));
+                        var ankle = new Quaternionf(thigh).mul(rotations.get("shin_" + side)).transform(new Vector3f(0, -15.5F, -0.2F)).add(knee);
+                        float sign = Math.signum(model.getBone("leg_" + side).orElseThrow().getPivotX());
+                        assertTrue(sign * ankle.x > 1.5F && sign * ankle.x < 4.0F,
+                                "Boot must sit slightly outside the hip in " + name + " on " + side + " at " + tick + ": " + ankle);
+                    }
+                }
+                if (dive && tick >= 30 && tick <= 34) {
+                    var direction = new Quaternionf(rotations.get("body")).mul(rotations.get("torso"))
+                            .mul(rotations.get("arm_right")).mul(rotations.get("forearm_right")).mul(rotations.get("lance"))
+                            .transform(new Vector3f(0, 1, 0));
+                    assertTrue(direction.z < -0.76F && direction.y < -0.38F && direction.y > -0.62F,
+                            "Dive must lead with the lance angled down at " + tick + ": " + direction);
+                }
+            }
+        }
+    }
+
+    private static void verifyGuardPoses(Path assets, JsonObject animations) throws Exception {
+        var gson = software.bernie.geckolib.util.JsonUtil.GEO_GSON;
+        var raw = gson.fromJson(readJson(assets.resolve("geo/entity/valkyrie_guard.geo.json")), Model.class);
+        var model = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(raw));
+        var head = model.getBone("head").orElseThrow();
+        assertTrue(head.getPivotY() == 24 && head.getParent().getName().equals("body"), "Valkyrie neck pivot");
+        for (String side : List.of("left", "right")) {
+            assertTrue(model.getBone("forearm_" + side).orElseThrow().getParent().getName().equals("arm_" + side)
+                            && model.getBone("shin_" + side).orElseThrow().getParent().getName().equals("leg_" + side)
+                            && model.getBone("wing_" + side).orElseThrow().getParent().getName().equals("body"),
+                    "Detached guard joint on " + side);
+        }
+        var lance = model.getBone("lance").orElseThrow();
+        assertTrue(lance.getParent().getName().equals("forearm_right") && lance.getPivotY() < lance.getParent().getPivotY(),
+                "The lance must pivot at the right hand");
+        var baked = gson.fromJson(animations, BakedAnimations.class);
+        assertTrue(baked.animations().size() == 18, "GeckoLib must bake all eighteen Guard clips");
+        for (Attack attack : Attack.values()) {
+            if (attack != Attack.NONE) {
+                assertTrue(baked.getAnimation(attack.animationName()).length() == attack.durationTicks(),
+                        "Animation length must match server ticks for " + attack);
+            }
+        }
+        for (var clip : baked.animations().values()) {
+            for (double tick = 0; tick <= clip.length(); tick += 0.25) {
+                var rotations = new HashMap<String, Quaternionf>();
+                for (var bone : clip.boneAnimations()) {
+                    var frames = bone.rotationKeyFrames();
+                    var rotation = new Quaternionf().rotationZYX(sample(frames.zKeyframes(), tick),
+                            sample(frames.yKeyframes(), tick), sample(frames.xKeyframes(), tick));
+                    assertTrue(rotation.isFinite(), "Invalid rotation in " + clip.name() + " at " + tick);
+                    rotations.put(bone.boneName(), rotation);
+                }
+                var torso = new Quaternionf(rotations.get("root")).mul(rotations.get("body"));
+                assertTrue(new Quaternionf(torso).mul(rotations.get("head")).transform(new Vector3f(0, 1, 0)).y > 0,
+                        "Inverted head in " + clip.name() + " at " + tick);
+                for (String side : List.of("left", "right")) {
+                    assertTrue(rotations.get("forearm_" + side).angle() < Math.toRadians(150)
+                                    && rotations.get("shin_" + side).angle() < Math.toRadians(150),
+                            "Overextended limb in " + clip.name() + " at " + tick);
+                }
+                if ((clip.name().equals("melee_attack") && tick == 8)
+                        || (clip.name().equals("skill_spear_lunge") && tick >= 12 && tick <= 16)
+                        || (clip.name().equals("skill_twin_pierce") && (tick == 8 || tick == 19))) {
+                    var tip = torso.mul(rotations.get("arm_right")).mul(rotations.get("forearm_right"))
+                            .mul(rotations.get("lance")).transform(new Vector3f(0, 0, -1));
+                    assertTrue(tip.z < -0.9F, "Lance must point forward at contact in " + clip.name() + " at " + tick);
+                }
+            }
+        }
+    }
+
+    private static float sample(List<? extends Keyframe<?>> frames, double time) {
+        if (frames.isEmpty()) return 0;
+        for (var frame : frames) {
+            if (time < frame.length()) {
+                return (float) frame.easingType().apply(new AnimationPoint(frame, time, frame.length(),
+                        frame.startValue().get(), frame.endValue().get()));
+            }
+            time -= frame.length();
+        }
+        return (float) frames.get(frames.size() - 1).endValue().get();
+    }
+
+    private static Set<Attack> verifyValkyrieGuardKits() {
+        var pillarRoles = List.of(GuardArchetype.VANGUARD_LANCER, GuardArchetype.GALE_PLUME,
+                GuardArchetype.STORM_HERALD, GuardArchetype.AEGIS_WARDEN,
+                GuardArchetype.MIRAGE_BLADE, GuardArchetype.DAWNBRINGER);
+        var pillarSkills = List.of(
+                List.of(Attack.SPEAR_LUNGE, Attack.TWIN_PIERCE), List.of(Attack.WING_WIND_SLASH, Attack.GALE_BACKSTEP),
+                List.of(Attack.SKYBOLT_MARK, Attack.RADIANT_ORBS), List.of(Attack.AEGIS_BRACE, Attack.HALBERD_SLAM),
+                List.of(Attack.FLANK_BLINK_SLASH, Attack.WHIRLWIND_SPIN), List.of(Attack.HEAVEN_JAVELIN, Attack.DAWN_DIVE));
+        assertTrue(ValkyrieGuardEntity.ARENA_GUARD_COUNT == 6 && GuardArchetype.values().length == 6,
+                "The Silver throne room needs exactly six guard archetypes");
+        var skills = EnumSet.noneOf(Attack.class);
+        var animationNames = new HashSet<String>();
+        animationNames.add(Attack.MELEE.animationName());
+        for (int slot = 0; slot < pillarRoles.size(); slot++) {
+            GuardArchetype archetype = GuardArchetype.byId(slot);
+            assertTrue(archetype == pillarRoles.get(slot) && archetype.id() == slot,
+                    "Guard pillar needs the correct persisted archetype at slot " + slot);
+            List<Attack> kit = List.of(archetype.skillA(), archetype.skillB());
+            assertTrue(kit.equals(pillarSkills.get(slot)), "Unexpected kit for " + archetype + ": " + kit);
+            for (Attack skill : kit) {
+                assertTrue(skill != Attack.NONE && skill != Attack.MELEE && skills.add(skill),
+                        "Each simple skill must belong to one guard: " + skill);
+                assertTrue(animationNames.add(skill.animationName()), "Duplicate guard attack clip: " + skill.animationName());
+            }
+        }
+        assertTrue(skills.size() == 12 && Attack.values().length == 14,
+                "The guard attack table must contain twelve skills, ordinary melee and the idle sentinel");
+        return skills;
+    }
+
+    private static String guardTranslation(JsonObject lang, String locale, String key) {
+        var translation = lang.get(key);
+        assertTrue(translation != null && translation.isJsonPrimitive() && translation.getAsJsonPrimitive().isString()
+                && !translation.getAsString().isBlank(), locale + " lacks " + key);
+        return translation.getAsString();
+    }
+
+    private static void verifySilverThroneRoom(Path resources, Path structureJson) throws Exception {
+        Path jar = Path.of(SilverDungeonStructure.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        try (var aether = new ZipFile(jar.toFile())) {
+            for (String crystal : List.of("fire_ball", "ice_ball")) {
+                assertTrue(aether.getEntry("assets/aether/textures/entity/projectile/crystals/" + crystal + ".png") != null,
+                        "Aether crystal texture missing for " + crystal);
+            }
+            String structureId = "data/aether/worldgen/structure/silver_dungeon.json";
+            JsonObject original;
+            try (var reader = new InputStreamReader(aether.getInputStream(aether.getEntry(structureId)), StandardCharsets.UTF_8)) {
+                original = JsonParser.parseReader(reader).getAsJsonObject();
+            }
+            JsonObject override = readJson(structureJson);
+            assertTrue(new JsonPrimitive("aether_reforged:silver_acropolis").equals(override.remove("type")),
+                    "Silver Dungeon must resolve to the throne-room structure wrapper");
+            original.remove("type");
+            assertTrue(original.equals(override), "The Silver Dungeon override must preserve every Aether placement and processor setting");
+
+            String templateId = "data/aether/structures/silver_dungeon/boss_room.nbt";
+            CompoundTag oldRoom;
+            try (var stream = aether.getInputStream(aether.getEntry(templateId))) {
+                oldRoom = NbtIo.readCompressed(stream);
+            }
+            Path thronePath = resources.resolve("data/aether_reforged/structures/silver_dungeon/throne_room.nbt");
+            CompoundTag throneRoom = NbtIo.readCompressed(thronePath.toFile());
+            ListTag size = throneRoom.getList("size", Tag.TAG_INT);
+            assertTrue(size.equals(oldRoom.getList("size", Tag.TAG_INT)), "Silver throne room must have the original template's bounds");
+            assertTrue(throneRoom.getList("entities", Tag.TAG_COMPOUND).isEmpty(),
+                    "Silver throne room mobs must be placed through the linked structure markers");
+
+            var originalBlocks = silverRoomBlocks(oldRoom);
+            var throneBlocks = silverRoomBlocks(throneRoom);
+            // Check the actual roof at the arena center with the Queen at charge height.
+            int roofY = size.getInt(1) - 1;
+            float aboveHilt = roofY + 0.5F - (3 + 1.85F + ExcaliburGeometry.HILT_HEIGHT);
+            var pillar = ExcaliburGeometry.pillar(1);
+            var bounds = new net.minecraft.world.phys.AABB(0, 0, 0, size.getInt(0), size.getInt(1), size.getInt(2));
+            for (int layer = 0; layer <= 8; layer++) {
+                assertTrue(ExcaliburGeometry.insideTemple(bounds, 10.5, roofY + layer + .5, 16.5),
+                        "Locked ceiling layer " + layer + " was excluded from the charge");
+            }
+            assertTrue(!ExcaliburGeometry.insideTemple(bounds, -.5, roofY + 2, 16.5)
+                    && !ExcaliburGeometry.insideTemple(bounds, 10.5, bounds.maxY + 43, 16.5),
+                    "The temple exception must be bounded");
+            int roofHits = 0;
+            for (var entry : throneBlocks.entrySet()) {
+                BlockPos pos = entry.getKey();
+                if (pos.getY() != roofY || Math.hypot(pos.getX() - 10, pos.getZ() - 16) > pillar.radiusAt(aboveHilt)) continue;
+                String id = entry.getValue().name();
+                if (id.equals("aether:locked_angelic_stone") || id.equals("aether:locked_light_angelic_stone")) roofHits++;
+            }
+            assertTrue(aboveHilt > 0 && aboveHilt < pillar.height() && roofHits >= 80,
+                    "The pillar should intersect the locked roof over the Silver arena");
+            for (var entry : originalBlocks.entrySet()) {
+                BlockPos pos = entry.getKey();
+                RoomBlock block = entry.getValue();
+                if (pos.getX() == 0 || pos.getX() == size.getInt(0) - 1 || pos.getZ() == 0 || pos.getZ() == size.getInt(2) - 1
+                        || pos.getY() == size.getInt(1) - 1 || block.name().contains("doorway") || block.name().equals("aether:treasure_chest")
+                        || "Treasure Chest".equals(block.data().getString("metadata"))) {
+                    assertTrue(block.equals(throneBlocks.get(pos)), "Silver throne room changed the shell, doorway or chest at " + pos);
+                }
+            }
+            var markers = new HashMap<String, BlockPos>();
+            for (var entry : throneBlocks.entrySet()) {
+                RoomBlock block = entry.getValue();
+                if ("DATA".equals(block.data().getString("mode"))) {
+                    String metadata = block.data().getString("metadata");
+                    assertTrue(markers.put(metadata, entry.getKey()) == null, "Repeated Silver throne room marker " + metadata);
+                }
+            }
+            assertTrue(markers.size() == ValkyrieGuardEntity.ARENA_GUARD_COUNT + 2,
+                    "Silver throne room needs six guard markers, one Queen marker and the original chest marker");
+            assertTrue(new BlockPos(11, 6, 4).equals(markers.get("Queen Throne"))
+                            && new BlockPos(10, 2, 8).equals(markers.get("Treasure Chest")),
+                    "Silver throne and treasure chest need their expected placement markers");
+            int[] pairZ = {21, 16, 11};
+            int[] landingZ = {20, 16, 12};
+            for (int pair = 0; pair < pairZ.length; pair++) {
+                for (int side = 0; side < 2; side++) {
+                    String marker = "Guard " + (pair * 2 + side);
+                    BlockPos expected = new BlockPos(side == 0 ? 5 : 16, pair == 2 ? 7 : 6, pairZ[pair]);
+                    assertTrue(expected.equals(markers.get(marker)), "Misaligned Silver throne room marker " + marker);
+                    assertTrue("aether:pillar_top".equals(throneBlocks.get(expected.below()).name()), marker + " must stand on a flat capital");
+                    assertTrue("aether:pillar".equals(throneBlocks.get(expected.below(2)).name()), marker + " needs an intact pillar shaft");
+                    for (int y = 1; y <= 3; y++) {
+                        assertTrue("minecraft:air".equals(throneBlocks.get(expected.above(y)).name()), marker + " must have room to leap");
+                    }
+                    BlockPos landing = new BlockPos(side == 0 ? 8 : 13, pair == 2 ? 3 : 2, landingZ[pair]);
+                    assertTrue("aether:locked_angelic_stone".equals(throneBlocks.get(landing.below()).name()),
+                            marker + " must land on the arena floor");
+                    for (int y = 0; y < 3; y++) {
+                        assertTrue("minecraft:air".equals(throneBlocks.get(landing.above(y)).name()),
+                                marker + " needs standing clearance at its wave landing point");
+                    }
+                }
+            }
+        }
+    }
+
+    private static Map<BlockPos, RoomBlock> silverRoomBlocks(CompoundTag template) {
+        ListTag palette = template.getList("palette", Tag.TAG_COMPOUND);
+        ListTag blocks = template.getList("blocks", Tag.TAG_COMPOUND);
+        var result = new HashMap<BlockPos, RoomBlock>();
+        for (int i = 0; i < blocks.size(); i++) {
+            CompoundTag block = blocks.getCompound(i);
+            ListTag pos = block.getList("pos", Tag.TAG_INT);
+            BlockPos position = new BlockPos(pos.getInt(0), pos.getInt(1), pos.getInt(2));
+            assertTrue(result.put(position, new RoomBlock(palette.getCompound(block.getInt("state")), block.getCompound("nbt"))) == null,
+                    "Repeated Silver throne room position " + position);
+        }
+        return result;
+    }
+
+    private record RoomBlock(CompoundTag state, CompoundTag data) {
+        String name() {
+            return state.getString("Name");
+        }
+    }
+
+    private static JsonObject readJson(Path path) throws Exception {
+        return JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+    }
+
+    private static void verifySolarArmillary() {
+        Set<Integer> rays = Set.of(18, 19, 21, 22, 23, 24, 25, 26, 27, 29);
+        for (int card = 16; card <= 29; card++) {
+            assertTrue(SolarArmillary.isRayCard(card, false) == rays.contains(card), "Ray classification " + card);
+            boolean phaseTwo = rays.contains(card) && card != 19 && card != 22;
+            assertTrue(SolarArmillary.isRayCard(card, true) == phaseTwo, "Second deck ray classification " + card);
+        }
+        var clock = new SolarArmillary();
+        clock.tick(false, false, false);
+        assertTrue(clock.charge(1) == 0 && clock.laserAlignBlend(1) == 0, "Dormant armillary");
+        for (int i = 0; i < 32; i++) clock.tick(true, false, false);
+        assertTrue(clock.charge(1) == 1, "Awakening must fully charge the conduit");
+        for (boolean firing : List.of(true, false)) {
+            for (int tick = 0; tick < 12; tick++) {
+                float before = clock.laserAlignBlend(1);
+                clock.tick(true, firing, false);
+                float mid = clock.laserAlignBlend(0.5F);
+                float after = clock.laserAlignBlend(1);
+                assertTrue(clock.laserAlignBlend(0) == before && Math.abs(after - before) < 0.35F
+                                && (firing ? before <= mid && mid <= after : before >= mid && mid >= after),
+                        "Focus blend must interpolate continuously through tick " + tick);
+            }
+            assertTrue(clock.laserAlignBlend(1) == (firing ? 1 : 0), "Focus must reach both exact endpoints");
+        }
+        for (int tick = 0; tick < 10; tick++) clock.tick(true, false, true);
+        assertTrue(clock.frost(1) == 1 && clock.orbitTime(0) == clock.orbitTime(1)
+                        && clock.spinTime(0) == clock.spinTime(1), "Frozen rings must stall");
+
+        assertTrue(SolarArmillary.RING_COUNT == 4, "Four armillary rings");
+        var axes = new ArrayList<Vector3f>();
+        for (int ring = 0; ring < SolarArmillary.RING_COUNT; ring++) {
+            assertTrue(SolarArmillary.radius(ring) > (ring == 0 ? 0 : SolarArmillary.radius(ring - 1)),
+                    "Ring radii must nest");
+            var axis = SolarArmillary.orientation(ring, 0, 0, 0, 0, 0).transform(new Vector3f(0, 0, 1));
+            var later = SolarArmillary.orientation(ring, 70, 0, 0, 0, 0).transform(new Vector3f(0, 0, 1));
+            assertTrue(axis.distance(later) > 0.01F && axes.stream().noneMatch(a -> a.distance(axis) < 0.01F),
+                    "Independent moving axes for ring " + ring);
+            axes.add(axis);
+            for (float pitch : new float[]{-90, -31, 0, 48, 90}) {
+                for (float yaw : new float[]{-179, 0, 57, 180}) {
+                    Vec3 aim = Vec3.directionFromRotation(pitch, yaw);
+                    for (float time : new float[]{0, 20.5F, 311}) {
+                        Vector3f normal = SolarArmillary.orientation(ring, time, time * 3, 1, yaw, pitch)
+                                .transform(new Vector3f(0, 0, 1));
+                        assertTrue(aim.distanceTo(new Vec3(normal)) < 0.0004,
+                                "All focused ring normals must match the aim vector at every spin phase");
+                    }
+                }
+            }
+        }
+        Vec3 eye = SolarSanctumArenaLoader.eyeAnchor(-512, 1024);
+        Vec3 core = new Vec3(-510.5, 67.5, 1034.5);
+        assertTrue(SolarArmillary.conduitPoint(eye, core, 0).distanceTo(eye) < 1e-6
+                        && SolarArmillary.conduitPoint(eye, core, 1).distanceTo(core) < 1e-6
+                        && SolarArmillary.conduitPoint(eye, core, 0.5).y < (eye.y + core.y) * 0.5,
+                "Curved energy stream must connect the north pupil to the moving core");
+    }
+
+    private static void verifyMixins() throws Exception {
+        String metadata = Files.readString(Path.of("build.gradle"));
+        var classes = new HashSet<String>();
+        for (String cfg : List.of("aether_reforged.solar.mixins.json", "aether_reforged.solar_client.mixins.json")) {
+            assertTrue(metadata.contains(cfg), "Missing Forge manifest mixin config " + cfg);
+            JsonObject config = readJson(Path.of("src/main/resources").resolve(cfg));
+            for (String side : List.of("client", "mixins", "server")) {
+                if (config.has(side)) {
+                    for (var entry : config.getAsJsonArray(side)) {
+                        String name = config.get("package").getAsString() + "." + entry.getAsString();
+                        assertTrue(classes.add(name), "Duplicate mixin registration " + name);
+                    }
+                }
+            }
+            if (config.has("client")) {
+                var plugin = new net.xuwu.aetherreforged.compat.SolarRendererPlugin();
+                assertTrue(config.get("plugin").getAsString().equals(plugin.getClass().getName()), "Renderer plugin missing");
+                for (String mod : List.of("embeddium", "sodium", "rubidium", "sodiumdynamiclights", "vanilla")) {
+                    plugin.configure(mod::equals);
+                    boolean vanilla = mod.equals("vanilla") || mod.equals("sodiumdynamiclights");
+                    for (var entry : config.getAsJsonArray("client")) {
+                        String name = entry.getAsString();
+                        boolean common = java.util.Set.of("BossHealthOverlayMixin", "GuardMusicMixin", "MinecraftMixin", "LightTextureAccessor").contains(name);
+                        assertTrue(plugin.shouldApplyMixin("", config.get("package").getAsString() + "." + name) == (vanilla || common),
+                                "Unexpected terrain hook selection for " + mod + " / " + name);
+                    }
+                }
+            }
+            MixinVerification.verify(config);
+        }
+        Path java = Path.of("src/main/java");
+        try (var files = Files.walk(java.resolve("net/xuwu/aetherreforged/mixin"))) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String path = java.relativize(file).toString().replace('\\', '/');
+                String name = path.substring(0, path.length() - 5).replace('/', '.');
+                assertTrue(classes.contains(name), "Unregistered mixin " + name);
+            }
+        }
+        assertTrue(!classes.isEmpty(), "No mixins registered in Forge metadata");
+    }
+
+    private static void verifySeamlessTransferCodec() {
+        var transfer = new SeamlessTransferPayload(-512, 1024, -0.25, -1.375, 0.5, -135.0F, 89.25F);
+        var buffer = new net.minecraft.network.FriendlyByteBuf(Unpooled.buffer());
+        try {
+            SeamlessTransferPayload.encode(transfer, buffer);
+            assertTrue(transfer.equals(SeamlessTransferPayload.decode(buffer)) && !buffer.isReadable(),
+                    "Pit transfer must preserve the signed slot origin, velocity, yaw and pitch");
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static void verifyBossRushSliderAssets(Path assets) throws Exception {
+        List<String> requiredModels = List.of(
+                "slip_magic_stone_asleep", "slip_magic_stone_awake", "slip_magic_stone_awake_glow",
+                "slip_magic_stone_critical", "slip_magic_stone_critical_glow",
+                "slip_magic_stone_critical_left", "slip_magic_stone_critical_right",
+                "little_slider", "little_slider_critical", "slider_impart", "slider_impart_red",
+                "blue_ray", "red_ray", "vertical_red_ray",
+                "magic_circle", "ray_launcher", "final_ray_launcher", "earthshaker",
+                "energy_floor_blue", "energy_floor_red", "energy_ball", "peristele"
+        );
+        List<String> squarePrismModels = List.of("blue_ray", "red_ray", "vertical_red_ray", "energy_ball");
+        for (String modelName : requiredModels) {
+            Path p = assets.resolve("models/slider/" + modelName + ".json");
+            assertTrue(Files.exists(p), "Missing BossRush Slider model: " + p);
+            String raw = Files.readString(p);
+            assertTrue(!raw.contains("template:"), "Unremapped template: namespace in " + modelName);
+            JsonObject obj = JsonParser.parseString(raw).getAsJsonObject();
+            JsonArray elements = obj.getAsJsonArray("elements");
+            assertTrue(elements != null && !elements.isEmpty(),
+                    "Empty elements in Slider model: " + modelName);
+            if ("peristele".equals(modelName)) {
+                assertTrue(raw.contains("aether:block/dungeon/carved_stone")
+                                && raw.contains("aether:block/construction/holystone_bricks")
+                                && raw.contains("minecraft:block/smooth_stone")
+                                && !raw.contains("minecraft:block/stone_bricks")
+                                && !raw.contains("pillar_side"),
+                        "peristele.json must match Bronze ceiling masonry (carved_stone, holystone, holystone_bricks, smooth_stone)");
+            }
+            if ("slider_impart".equals(modelName) || "slider_impart_red".equals(modelName)) {
+                for (var el : elements) {
+                    JsonArray from = el.getAsJsonObject().getAsJsonArray("from");
+                    JsonArray to = el.getAsJsonObject().getAsJsonArray("to");
+                    assertTrue(from.get(1).getAsDouble() == 0.0 && to.get(1).getAsDouble() > 0.0,
+                            modelName + " must sit grounded at Y=0 with positive slab thickness");
+                }
+            }
+            if (squarePrismModels.contains(modelName)) {
+                assertTrue(elements.size() == 2,
+                        modelName + " must use clean 2-element concentric square prism geometry, got " + elements.size());
+                for (var el : elements) {
+                    JsonArray from = el.getAsJsonObject().getAsJsonArray("from");
+                    JsonArray to = el.getAsJsonObject().getAsJsonArray("to");
+                    for (int axis = 0; axis < 3; axis++) {
+                        assertTrue(from.get(axis).getAsDouble() < to.get(axis).getAsDouble(),
+                                modelName + " must have strictly positive volume (from < to) on axis " + axis);
+                    }
+                }
+            }
+        }
+
+        List<String> requiredTextures = List.of(
+                "slider_asleep.png", "slider_awake.png", "slider_awake_glow.png",
+                "slider_awake_critical.png", "slider_awake_critical_glow.png",
+                "sentry.png", "sentry_lit.png", "sentry_critical_lit.png",
+                "eye.png", "energy_shell.png", "energy_shell_red.png", "energy_core_red.png"
+        );
+        for (String tex : requiredTextures) {
+            Path p = assets.resolve("textures/item/slider/" + tex);
+            assertTrue(Files.exists(p) && Files.size(p) > 80, "Missing or empty BossRush Slider texture: " + p);
+            BufferedImage img = ImageIO.read(p.toFile());
+            assertTrue(img != null && img.getWidth() > 0 && img.getHeight() > 0, "Unreadable Slider PNG: " + tex);
+        }
+
+        // Verify ported BossRush Slider Phase 1 & Phase 2 music OGGs, sounds.json, and Aether boss_music tag
+        Path soundsJson = assets.resolve("sounds.json");
+        assertTrue(Files.exists(soundsJson), "Missing sounds.json");
+        JsonObject soundsObj = JsonParser.parseString(Files.readString(soundsJson)).getAsJsonObject();
+        assertTrue(soundsObj.has("music.slider_phase1") && soundsObj.has("music.slider_phase2"),
+                "sounds.json must declare music.slider_phase1 and music.slider_phase2");
+        assertTrue(Files.exists(assets.resolve("sounds/music/slider_phase1.ogg"))
+                        && Files.size(assets.resolve("sounds/music/slider_phase1.ogg")) > 100_000,
+                "Missing or invalid slider_phase1.ogg");
+        assertTrue(Files.exists(assets.resolve("sounds/music/slider_phase2.ogg"))
+                        && Files.size(assets.resolve("sounds/music/slider_phase2.ogg")) > 100_000,
+                "Missing or invalid slider_phase2.ogg");
+        Path bossMusicTag = assets.getParent().getParent().resolve("data/aether/tags/sound_event/boss_music.json");
+        assertTrue(Files.exists(bossMusicTag) && Files.readString(bossMusicTag).contains("aether_reforged:music.slider_phase2"),
+                "Aether boss_music tag must register Slider phase 1 & phase 2 music");
+    }
+
+    private static void verifyBossRushSunAssetsAndSanctum(Path res, Path assets) throws Exception {
+        List<String> sunModels = List.of(
+                "scorching_sun_giant_spirit", "frozen_sun_giant_spirit", "shadow_sun_giant_spirit",
+                "fireball", "iceball", "fireray", "sun_altar", "sun_stone_tablet", "yellow_ray",
+                "altar_fireball", "magical_circle_22", "blue_ray", "magical_circle_23", "stonewall_23",
+                "barrier_24", "magical_circle_25", "stone_cone_25", "ice_arrow", "sun_arrow",
+                "fireghost", "lava_lake", "lava_ray", "magical_circle_29",
+                "stonewall_29_1", "stonewall_29_2", "stonewall_29_3"
+        );
+        for (String name : sunModels) {
+            Path p = assets.resolve("models/sun/" + name + ".json");
+            assertTrue(Files.exists(p), "Missing Boss 2 Sun model: " + p);
+            String raw = Files.readString(p);
+            assertTrue(!raw.contains("template:"), "Unremapped template: namespace in sun model " + name);
+            JsonObject obj = JsonParser.parseString(raw).getAsJsonObject();
+            JsonArray elements = obj.getAsJsonArray("elements");
+            assertTrue(elements != null && !elements.isEmpty(), "Empty elements in sun model: " + name);
+            JsonObject textures = obj.getAsJsonObject("textures");
+            for (var material : textures.entrySet()) {
+                String location = material.getValue().getAsString();
+                if (location.startsWith("aether_reforged:")) {
+                    Path texture = assets.resolve("textures/" + location.substring(location.indexOf(':') + 1) + ".png");
+                    assertTrue(ImageIO.read(texture.toFile()) != null, "Unreadable Sun Spirit texture " + texture);
+                }
+            }
+            for (var el : elements) {
+                for (var face : el.getAsJsonObject().getAsJsonObject("faces").entrySet()) {
+                    String texture = face.getValue().getAsJsonObject().get("texture").getAsString();
+                    assertTrue(!texture.startsWith("#") || textures.has(texture.substring(1)),
+                            "Unbound " + texture + " in " + name + " on " + face.getKey());
+                }
+                JsonArray from = el.getAsJsonObject().getAsJsonArray("from");
+                JsonArray to = el.getAsJsonObject().getAsJsonArray("to");
+                for (int axis = 0; axis < 3; axis++) {
+                    assertTrue(from.get(axis).getAsDouble() <= to.get(axis).getAsDouble(),
+                            "Sun model " + name + " has inverted element bounds on axis " + axis);
+                }
+            }
+        }
+
+        // Verify ported Boss 2 music, sounds.json & boss_music tag
+        JsonObject soundsObj = JsonParser.parseString(Files.readString(assets.resolve("sounds.json"))).getAsJsonObject();
+        assertTrue(soundsObj.has("music.sun_phase1") && soundsObj.has("music.sun_phase2"),
+                "sounds.json must declare music.sun_phase1 and music.sun_phase2");
+        assertTrue(Files.exists(assets.resolve("sounds/music/sun_phase1.ogg"))
+                        && Files.size(assets.resolve("sounds/music/sun_phase1.ogg")) > 100_000,
+                "Missing or invalid sun_phase1.ogg");
+        assertTrue(Files.exists(assets.resolve("sounds/music/sun_phase2.ogg"))
+                        && Files.size(assets.resolve("sounds/music/sun_phase2.ogg")) > 100_000,
+                "Missing or invalid sun_phase2.ogg");
+        String bossMusicRaw = Files.readString(res.resolve("data/aether/tags/sound_event/boss_music.json"));
+        assertTrue(bossMusicRaw.contains("aether_reforged:music.sun_phase1")
+                        && bossMusicRaw.contains("aether_reforged:music.sun_phase2"),
+                "boss_music.json must include sun_phase1 and sun_phase2");
+
+        // Verify custom dimension solar_sanctum JSONs & blockstates
+        JsonObject dimType = JsonParser.parseString(Files.readString(res.resolve("data/aether_reforged/dimension_type/solar_sanctum.json"))).getAsJsonObject();
+        assertTrue(dimType.get("min_y").getAsInt() == -64 && dimType.get("height").getAsInt() == 320,
+                "solar_sanctum dimension_type must cover Y=-64..255 (height 320)");
+        JsonObject dim = JsonParser.parseString(Files.readString(res.resolve("data/aether_reforged/dimension/solar_sanctum.json"))).getAsJsonObject();
+        assertTrue("aether_reforged:solar_sanctum".equals(dim.get("type").getAsString()), "solar_sanctum dimension type mismatch");
+        assertTrue(Files.exists(assets.resolve("blockstates/solar_sanctum_portal.json")), "Missing solar_sanctum_portal blockstate");
+        assertTrue(Files.exists(assets.resolve("blockstates/solar_sanctum_return_portal.json")), "Missing solar_sanctum_return_portal blockstate");
+
+        // Check the arena floor and the north sculpture as well as the ARS3 envelope.
+        Path arenaBin = res.resolve("data/aether_reforged/solar_sanctum/arena.bin.gz");
+        assertTrue(Files.exists(arenaBin) && Files.size(arenaBin) > 500_000, "Missing or truncated Solar Sanctum arena.bin.gz");
+        try (DataInputStream in = new DataInputStream(new GZIPInputStream(Files.newInputStream(arenaBin)))) {
+            byte[] magic = new byte[4];
+            in.readFully(magic);
+            assertTrue("ARS3".equals(new String(magic, StandardCharsets.US_ASCII)), "Invalid arena.bin.gz magic (expected ARS3)");
+            int palCount = in.readUnsignedShort();
+            assertTrue(palCount >= 20, "Unexpectedly small Solar Sanctum arena palette: " + palCount);
+            String[] palette = new String[palCount];
+            for (int i = 0; i < palCount; i++) {
+                int len = in.readUnsignedShort();
+                byte[] b = new byte[len];
+                in.readFully(b);
+                String st = new String(b, StandardCharsets.UTF_8);
+                palette[i] = st;
+                // BarrierBlock has no state properties in 1.20.1. A 1.21 export breaks
+                // both the client preview and the server's asynchronous placement plan.
+                assertTrue(!st.startsWith("minecraft:barrier["), "Unsupported 1.20.1 barrier state: " + st);
+                assertTrue(!st.contains("command_block"), "arena.bin.gz must not contain command_block: " + st);
+            }
+            int runCount = in.readInt();
+            assertTrue(runCount > 150_000, "Unexpectedly low Solar Sanctum RLE run count: " + runCount);
+            int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+            int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+            var supports = new HashSet<BlockPos>();
+            var requiredSupports = new HashSet<BlockPos>();
+            for (int i = 0; i < runCount; i++) {
+                int x = in.readShort();
+                int y = in.readShort();
+                int z = in.readShort();
+                String state = palette[in.readUnsignedShort()];
+                int length = in.readUnsignedShort();
+                if ((y == 55 && state.equals("minecraft:terracotta")) || (y == 57 && state.equals("minecraft:stone"))) {
+                    for (int j = 0; j < length; j++) supports.add(new BlockPos(x + j, y, z));
+                }
+                if (state.equals("minecraft:sand") || state.equals("minecraft:gravel")) {
+                    for (int j = 0; j < length; j++) requiredSupports.add(new BlockPos(x + j, y - 1, z));
+                }
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+                if (z < minZ) minZ = z;
+                if (z > maxZ) maxZ = z;
+            }
+            assertTrue(minY == -13 && maxY == 192 && minZ == -101 && maxZ == 99, "Clipped Solar Sanctum shell or shaft");
+            assertTrue(requiredSupports.size() == 308 && supports.containsAll(requiredSupports),
+                    "All BossRush sand and gravel must have their original supports");
+        }
+        ListTag scenery = NbtIo.readCompressed(arenaBin.resolveSibling("displays.nbt").toFile())
+                .getList("Entities", Tag.TAG_COMPOUND);
+        int flames = 0, pupils = 0;
+        for (int i = 0; i < scenery.size(); i++) {
+            CompoundTag entity = scenery.getCompound(i);
+            CompoundTag transform = entity.getCompound("transformation");
+            if ("minecraft:fire".equals(entity.getCompound("block_state").getString("Name"))) flames++;
+            if ("minecraft:black_concrete".equals(entity.getCompound("item").getString("id"))) {
+                ListTag pos = entity.getList("Pos", Tag.TAG_DOUBLE);
+                ListTag translation = transform.getList("translation", Tag.TAG_FLOAT);
+                assertTrue(pos.getDouble(0) + translation.getFloat(0) == 0.5
+                                && pos.getDouble(1) + translation.getFloat(1) == 92.5
+                                && pos.getDouble(2) + translation.getFloat(2) == -91.5
+                                && transform.getList("scale", Tag.TAG_FLOAT).getFloat(1) == 13.0F,
+                        "Giant Sun Eye must retain the exact original display anchor and pupil height");
+                pupils++;
+            }
+        }
+        assertTrue(scenery.size() == 5 && flames == 4 && pupils == 1, "Missing braziers or transformed Sun Spirit pupil");
+        assertTrue(new Vec3(-511.5, 92.5, 932.5).equals(SolarSanctumArenaLoader.eyeAnchor(-512, 1024)),
+                "The solar conduit must use the original north eye anchor in every arena slot");
+        for (String name : List.of("solar_frost_vignette", "solar_heat_vignette")) {
+            assertTrue(Files.notExists(assets.resolve("textures/gui/" + name + ".png")), "Obsolete vignette " + name);
+        }
+        Path sources = Path.of("src/main/java/net/xuwu/aetherreforged");
+        for (String name : List.of("SolarDeityEye", "SolarDeityMesh", "SolarDeityRenderer")) {
+            assertTrue(Files.notExists(sources.resolve("client/vfx/" + name + ".java")), "Obsolete renderer " + name);
+        }
+        String network = Files.readString(sources.resolve("network/ModNetworking.java"));
+        assertTrue(!network.contains("SolarDeityEffectPayload") && !network.contains("solar_deity_effect"),
+                "Removed solar screen effect must not be networked");
+        for (String material : List.of("scorching_core", "frozen_core")) {
+            BufferedImage core = ImageIO.read(assets.resolve("textures/item/sun/" + material + ".png").toFile());
+            assertTrue(core != null && core.getWidth() == 16 && core.getHeight() == 16,
+                    "Expected a pixel-art solar core sprite " + material);
+            verifyPaintedTile(core, material, 0, 0, 16, 16);
+        }
+        BufferedImage atlas = ImageIO.read(assets.resolve("textures/entity/sun_armillary.png").toFile());
+        assertTrue(atlas != null && atlas.getWidth() == 64 && atlas.getHeight() == 32,
+                "Ring and conduit UVs require the 64x32 armillary texture");
+        for (int row : List.of(0, 16)) {
+            verifyPaintedTile(atlas, "band", 0, row, 16, 6);
+            verifyPaintedTile(atlas, "inlay", 16, row, 16, 6);
+            verifyPaintedTile(atlas, "bezel", 8, row + 10, 8, 6);
+            verifyPaintedTile(atlas, "corona", 32, row, 16, 16);
+        }
+        verifyPaintedTile(atlas, "conduit sleeve", 48, 0, 16, 8);
+        verifyPaintedTile(atlas, "conduit core", 48, 8, 16, 4);
+
+        // Verify Servant rename in zh_cn.json
+        JsonObject zh = JsonParser.parseString(Files.readString(assets.resolve("lang/zh_cn.json"))).getAsJsonObject();
+        assertTrue("烈阳巨灵奴仆".equals(zh.get("entity.aether_reforged.remastered_sun_spirit").getAsString()),
+                "remastered_sun_spirit must be renamed to 烈阳巨灵奴仆");
+        assertTrue("传奇烈阳巨灵".equals(zh.get("entity.aether_reforged.legendary_sun_spirit").getAsString()),
+                "legendary_sun_spirit must be named 传奇烈阳巨灵");
+    }
+
+    private static void verifyPaintedTile(BufferedImage image, String name, int x, int y, int width, int height) {
+        var shades = new HashSet<Integer>();
+        for (int row = y; row < y + height; row++) {
+            for (int col = x; col < x + width; col++) {
+                int pixel = image.getRGB(col, row);
+                if ((pixel >>> 24) > 0) shades.add(pixel & 0xFFFFFF);
+            }
+        }
+        assertTrue(shades.size() >= 3, "Empty or flat solar tile " + name);
+    }
+
+    private static void verifyBedrockRotationSign(Path animPath, String animName, String boneName,
+                                                  boolean expectNegativeX, String message) throws Exception {
+        JsonObject animRoot = JsonParser.parseString(Files.readString(animPath)).getAsJsonObject();
+        JsonObject rot = animRoot.getAsJsonObject("animations")
+                .getAsJsonObject(animName)
+                .getAsJsonObject("bones")
+                .getAsJsonObject(boneName)
+                .getAsJsonObject("rotation");
+        double extremeX = 0.0;
+        if (rot.has("vector")) {
+            extremeX = rot.getAsJsonArray("vector").get(0).getAsDouble();
+        } else {
+            for (String k : rot.keySet()) {
+                JsonObject frame = rot.getAsJsonObject(k);
+                JsonArray vec = frame.has("post")
+                        ? frame.getAsJsonObject("post").getAsJsonArray("vector")
+                        : frame.getAsJsonArray("vector");
+                double x = vec.get(0).getAsDouble();
+                if (Math.abs(x) > Math.abs(extremeX)) {
+                    extremeX = x;
+                }
+            }
+        }
+        assertTrue(expectNegativeX ? extremeX < -10.0 : extremeX > 5.0,
+                message + " (got peak rotX=" + extremeX + ")");
+    }
+
+    private static void verifyGeoBoneRestRotation(Path geoPath, String boneName, int axis, double expectedDeg, String message) throws Exception {
+        JsonObject geoRoot = JsonParser.parseString(Files.readString(geoPath)).getAsJsonObject();
+        JsonArray bones = geoRoot.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
+        for (var el : bones) {
+            JsonObject b = el.getAsJsonObject();
+            if (boneName.equals(b.get("name").getAsString())) {
+                JsonArray rot = b.getAsJsonArray("rotation");
+                assertTrue(rot != null && Math.abs(rot.get(axis).getAsDouble() - expectedDeg) < 0.01,
+                        message + " (expected " + expectedDeg + ", got " + rot + ")");
+                return;
+            }
+        }
+        throw new AssertionError("Missing bone in geo.json: " + boneName);
+    }
+
+    private static void verifyBossAssets(Path assets, String id, List<String> requiredAnims, List<String> requiredTextures) throws Exception {
+        Path geoPath = assets.resolve("geo/entity/" + id + ".geo.json");
+        assertTrue(Files.exists(geoPath), "Missing geo.json: " + geoPath);
+        JsonObject geoRoot = JsonParser.parseString(Files.readString(geoPath)).getAsJsonObject();
+        JsonArray geoms = geoRoot.getAsJsonArray("minecraft:geometry");
+        assertTrue(geoms != null && !geoms.isEmpty(), "Empty minecraft:geometry in " + id);
+        JsonArray bones = geoms.get(0).getAsJsonObject().getAsJsonArray("bones");
+        assertTrue(bones != null && bones.size() >= 8, "Too few articulated bones in " + id);
+
+        Path animPath = assets.resolve("animations/entity/" + id + ".animation.json");
+        assertTrue(Files.exists(animPath), "Missing animation.json: " + animPath);
+        JsonObject animRoot = JsonParser.parseString(Files.readString(animPath)).getAsJsonObject();
+        JsonObject anims = animRoot.getAsJsonObject("animations");
+        for (String animName : requiredAnims) {
+            assertTrue(anims.has(animName), "Missing required animation '" + animName + "' in " + id);
+        }
+
+        for (String tex : requiredTextures) {
+            Path texPath = assets.resolve("textures/entity/" + tex);
+            assertTrue(Files.exists(texPath) && Files.size(texPath) > 100, "Missing or empty texture: " + texPath);
+            if (tex.endsWith("_glowmask.png")) {
+                BufferedImage img = ImageIO.read(texPath.toFile());
+                assertTrue(img != null, "Unreadable glowmask PNG: " + texPath);
+                int litPixels = 0;
+                for (int y = 0; y < img.getHeight(); y++) {
+                    for (int x = 0; x < img.getWidth(); x++) {
+                        if (((img.getRGB(x, y) >>> 24) & 0xFF) > 0) {
+                            litPixels++;
+                        }
+                    }
+                }
+                assertTrue(litPixels > 0, "GeckoLib AutoGlowingGeoLayer requires >= 1 opaque pixel in " + tex);
+            }
+        }
+    }
+
+    private static void verifyStructureOverride(Path jsonPath, String expectedType) throws Exception {
+        assertTrue(Files.exists(jsonPath), "Missing structure override: " + jsonPath);
+        JsonObject obj = JsonParser.parseString(Files.readString(jsonPath)).getAsJsonObject();
+        assertTrue(expectedType.equals(obj.get("type").getAsString()),
+                "Structure " + jsonPath + " type mismatch, expected " + expectedType);
+    }
+
+    private static void verifyBronzeArenaNbt(Path nbtPath) throws Exception {
+        assertTrue(Files.exists(nbtPath) && Files.size(nbtPath) > 50_000,
+                "Missing or too small BossRush arena NBT: " + nbtPath);
+        CompoundTag root = NbtIo.readCompressed(nbtPath.toFile());
+        assertTrue(root.getInt("DataVersion") == 3465, "Arena NBT DataVersion must be MC 1.20.1 (3465)");
+        ListTag size = root.getList("size", Tag.TAG_INT);
+        assertTrue(size.size() == 3 && size.getInt(0) == 44 && size.getInt(1) == 29 && size.getInt(2) == 44,
+                "Arena NBT size must be exact 44x29x44");
+        ListTag palette = root.getList("palette", Tag.TAG_COMPOUND);
+        boolean hasCarved = false;
+        boolean hasLava = false;
+        boolean hasBlackstone = false;
+        boolean hasSmoothStone = false;
+        for (int i = 0; i < palette.size(); i++) {
+            String name = palette.getCompound(i).getString("Name");
+            assertTrue(!"minecraft:stone_bricks".equals(name),
+                    "Arena NBT must replace all minecraft:stone_bricks with Aether Bronze Dungeon stone!");
+            if ("aether:locked_carved_stone".equals(name)) hasCarved = true;
+            if ("minecraft:lava".equals(name)) hasLava = true;
+            if ("minecraft:polished_blackstone".equals(name)) hasBlackstone = true;
+            if ("minecraft:smooth_stone".equals(name)) hasSmoothStone = true;
+        }
+        assertTrue(hasCarved && hasLava && hasBlackstone && hasSmoothStone,
+                "Arena NBT must preserve original BossRush arena blocks while swapping stone_bricks -> locked_carved_stone");
+        ListTag blocks = root.getList("blocks", Tag.TAG_COMPOUND);
+        assertTrue(blocks.size() > 45_000, "Arena NBT block count unexpectedly low: " + blocks.size());
+
+        // Verify East reward doorway opening (tx=39..40, ty=12..17, tz=21..23) is 100% cleared (shifted right to tz=24..29)
+        for (int i = 0; i < blocks.size(); i++) {
+            CompoundTag b = blocks.getCompound(i);
+            ListTag pos = b.getList("pos", Tag.TAG_INT);
+            int bx = pos.getInt(0), by = pos.getInt(1), bz = pos.getInt(2);
+            if ((bx == 39 || bx == 40) && by >= 12 && by <= 17 && bz >= 21 && bz <= 23) {
+                String bName = palette.getCompound(b.getInt("state")).getString("Name");
+                assertTrue("minecraft:air".equals(bName) || "minecraft:light".equals(bName),
+                        "East reward doorway at (" + bx + "," + by + "," + bz + ") must be unobstructed, found: " + bName);
+            }
+            // Verify ceiling is flush at ty=27 using Bronze Dungeon patterned masonry (zero recessed air pocket)
+            if (by == 27 && bx >= 2 && bx <= 41 && bz >= 2 && bz <= 41) {
+                String bName = palette.getCompound(b.getInt("state")).getString("Name");
+                assertTrue("aether:locked_carved_stone".equals(bName)
+                                || "aether:locked_sentry_stone".equals(bName)
+                                || "aether:holystone_bricks".equals(bName)
+                                || "aether:holystone".equals(bName)
+                                || "aether:mossy_holystone".equals(bName)
+                                || "minecraft:smooth_stone".equals(bName),
+                        "Ceiling ty=27 at (" + bx + "," + bz + ") must be flush Bronze Dungeon masonry, found: " + bName);
+            }
+            if (by == 28 && bx >= 2 && bx <= 41 && bz >= 2 && bz <= 41) {
+                String bName = palette.getCompound(b.getInt("state")).getString("Name");
+                assertTrue("aether:locked_carved_stone".equals(bName),
+                        "Ceiling cap ty=28 must be locked_carved_stone, found: " + bName);
+            }
+        }
+    }
+
+    private static void assertTrue(boolean cond, String message) {
+        if (!cond) {
+            throw new AssertionError("Verification failed: " + message);
+        }
+    }
+}
