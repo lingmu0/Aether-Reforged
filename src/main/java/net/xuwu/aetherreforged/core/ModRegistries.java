@@ -1,5 +1,6 @@
 package net.xuwu.aetherreforged.core;
 
+import com.aetherteam.aether.block.miscellaneous.FacingPillarBlock;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -11,9 +12,17 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.TransparentBlock;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
 import net.neoforged.bus.api.IEventBus;
@@ -114,6 +123,63 @@ public final class ModRegistries {
                     .strength(-1.0F, 3600000.0F)
                     .sound(SoundType.STONE)
                     .lightLevel(s -> 15)
+                    .noLootTable()));
+
+    // Unbreakable locked Silver Dungeon glass & masonry variants (unlock on Valkyrie Queen defeat)
+    public static final DeferredBlock<TransparentBlock> LOCKED_QUICKSOIL_GLASS = BLOCKS.register("locked_quicksoil_glass",
+            () -> new TransparentBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.SAND)
+                    .instrument(NoteBlockInstrument.HAT)
+                    .strength(-1.0F, 3600000.0F)
+                    .friction(1.1F)
+                    .sound(SoundType.GLASS)
+                    .lightLevel(s -> 14)
+                    .noOcclusion()
+                    .isValidSpawn(Blocks::never)
+                    .isRedstoneConductor((s, g, p) -> false)
+                    .isSuffocating((s, g, p) -> false)
+                    .isViewBlocking((s, g, p) -> false)
+                    .noLootTable()));
+
+    public static final DeferredBlock<RotatedPillarBlock> LOCKED_PILLAR = BLOCKS.register("locked_pillar",
+            () -> new RotatedPillarBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.QUARTZ)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .strength(-1.0F, 3600000.0F)
+                    .sound(SoundType.STONE)
+                    .noLootTable()));
+
+    public static final DeferredBlock<FacingPillarBlock> LOCKED_PILLAR_TOP = BLOCKS.register("locked_pillar_top",
+            () -> new FacingPillarBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.QUARTZ)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .strength(-1.0F, 3600000.0F)
+                    .sound(SoundType.STONE)
+                    .noLootTable()));
+
+    public static final DeferredBlock<StairBlock> LOCKED_ANGELIC_STAIRS = BLOCKS.register("locked_angelic_stairs",
+            () -> new StairBlock(Blocks.BEDROCK.defaultBlockState(), BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.QUARTZ)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .strength(-1.0F, 3600000.0F)
+                    .sound(SoundType.STONE)
+                    .noLootTable()));
+
+    public static final DeferredBlock<SlabBlock> LOCKED_ANGELIC_SLAB = BLOCKS.register("locked_angelic_slab",
+            () -> new SlabBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.QUARTZ)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .strength(-1.0F, 3600000.0F)
+                    .sound(SoundType.STONE)
+                    .noLootTable()));
+
+    public static final DeferredBlock<WallBlock> LOCKED_ANGELIC_WALL = BLOCKS.register("locked_angelic_wall",
+            () -> new WallBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.QUARTZ)
+                    .instrument(NoteBlockInstrument.BASEDRUM)
+                    .strength(-1.0F, 3600000.0F)
+                    .sound(SoundType.STONE)
+                    .forceSolidOn()
                     .noLootTable()));
 
     public static final DeferredItem<Item> REMATCH_TOKEN = ITEMS.register("rematch_token",

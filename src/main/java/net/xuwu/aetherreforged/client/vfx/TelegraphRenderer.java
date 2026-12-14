@@ -140,7 +140,7 @@ public final class TelegraphRenderer {
     }
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || TELEGRAPHS.isEmpty()) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || TELEGRAPHS.isEmpty()) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -150,8 +150,6 @@ public final class TelegraphRenderer {
         VertexConsumer consumer = bufferSource.getBuffer(RenderType.lightning());
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
 
-        poseStack.pushPose();
-        poseStack.translate(-cam.x, -cam.y, -cam.z);
         Matrix4f mat = poseStack.last().pose();
 
         for (ActiveTelegraph t : TELEGRAPHS) {
@@ -160,42 +158,54 @@ public final class TelegraphRenderer {
             float r = ((t.argb >>> 16) & 0xFF) / 255.0F;
             float g = ((t.argb >>> 8) & 0xFF) / 255.0F;
             float b = (t.argb & 0xFF) / 255.0F;
+            Vec3 relStart = t.start.subtract(cam);
+            Vec3 relEnd = t.end.subtract(cam);
 
             switch (t.kind) {
-                case SOLAR_MARK, SOLAR_WAVE -> {
-                    Vec3 floor = t.start.add(0, .10, 0);
-                    boolean mark = t.kind == ModNetworking.TelegraphKind.SOLAR_MARK;
-                    double radius = mark ? t.radius : t.end.x + (t.radius - t.end.x) * progress;
-                    GuardSkillVfx.floorRing(consumer, mat, floor, radius, alpha, t.argb & 0xFFFFFF);
-                    GuardSkillVfx.floorRing(consumer, mat, floor, mark ? radius * progress : radius * .89,
-                            alpha * .84F, 0xFFF194);
+                case SOLAR_MARK -> {
+                    Vec3 floor = relStart.add(0, 0.10, 0);
+                    float outer = t.radius;
+                    float border = Math.max(0.28F, Math.min(0.65F, outer * 0.09F));
+                    float fillR = Math.max(0.12F, outer * progress);
+                    drawRing(consumer, mat, floor.x, floor.y, floor.z, outer, Math.max(0.05F, outer - border), 40, r, g, b, Math.min(1.0F, alpha * 1.1F));
+                    drawRing(consumer, mat, floor.x, floor.y - 0.02, floor.z, fillR, 0.02F, 36, r, g, b, alpha * 0.24F);
+                    drawRing(consumer, mat, floor.x, floor.y + 0.02, floor.z, fillR, Math.max(0.04F, fillR - 0.24F), 36, 1.0F, 0.95F, 0.58F, alpha * 0.92F);
+                    GuardSkillVfx.floorRing(consumer, mat, floor.add(0, 0.03, 0), outer, alpha * 0.85F, t.argb & 0xFFFFFF);
                 }
-                case SOLAR_RAY -> SolarVoxelFx.ray(consumer, mat, t.start, t.end, t.radius, r, g, b, alpha);
-                case SOLAR_BITS -> SolarVoxelFx.burst(consumer, mat, t.start, t.radius, r, g, b, progress);
+                case SOLAR_WAVE -> {
+                    Vec3 floor = relStart.add(0, 0.14, 0);
+                    float radius = (float) (t.end.x + (t.radius - t.end.x) * progress);
+                    float band = Math.max(0.55F, Math.min(1.25F, radius * 0.14F));
+                    drawRing(consumer, mat, floor.x, floor.y, floor.z, radius, Math.max(0.08F, radius - band), 44, r, g, b, Math.min(1.0F, alpha * 1.15F));
+                    drawRing(consumer, mat, floor.x, floor.y + 0.18, floor.z, radius * 0.96F, Math.max(0.05F, radius * 0.96F - band * 0.45F), 44, 1.0F, 0.94F, 0.56F, alpha * 0.95F);
+                    GuardSkillVfx.floorRing(consumer, mat, floor.add(0, 0.06, 0), radius, alpha * 0.9F, t.argb & 0xFFFFFF);
+                    GuardSkillVfx.floorRing(consumer, mat, floor.add(0, 0.22, 0), radius * 0.92, alpha * 0.8F, 0xFFF194);
+                }
+                case SOLAR_RAY -> SolarVoxelFx.ray(consumer, mat, relStart, relEnd, t.radius, r, g, b, alpha);
+                case SOLAR_BITS -> SolarVoxelFx.burst(consumer, mat, relStart, t.radius, r, g, b, progress);
                 case CIRCLE -> {
-                    drawRing(consumer, mat, t.start.x, t.start.y + 0.08, t.start.z, t.radius, t.radius * 0.85F, 36, r, g, b, alpha);
+                    drawRing(consumer, mat, relStart.x, relStart.y + 0.08, relStart.z, t.radius, t.radius * 0.85F, 36, r, g, b, alpha);
                     float inner = t.radius * progress;
-                    drawRing(consumer, mat, t.start.x, t.start.y + 0.09, t.start.z, inner, Math.max(0.05F, inner - 0.18F), 32, r, g, b, alpha * 0.9F);
+                    drawRing(consumer, mat, relStart.x, relStart.y + 0.09, relStart.z, inner, Math.max(0.05F, inner - 0.18F), 32, r, g, b, alpha * 0.9F);
                 }
                 case SHOCKWAVE_RING -> {
                     float outer = Math.max(0.6F, t.radius * progress);
                     float inner = Math.max(0.1F, outer - 0.85F);
-                    drawRing(consumer, mat, t.start.x, t.start.y + 0.14, t.start.z, outer, inner, 44, r, g, b, alpha);
+                    drawRing(consumer, mat, relStart.x, relStart.y + 0.14, relStart.z, outer, inner, 44, r, g, b, alpha);
                 }
-                case CHARGE_LANE -> drawLane(consumer, mat, t.start, t.end, t.radius, r, g, b, alpha);
+                case CHARGE_LANE -> drawLane(consumer, mat, relStart, relEnd, t.radius, r, g, b, alpha);
                 case CROSS_SIGIL -> {
-                    double y = t.start.y + 0.09;
+                    double y = relStart.y + 0.09;
                     float len = t.radius;
-                    drawFlatRibbon(consumer, mat, t.start.x - len, y, t.start.z, t.start.x + len, y, t.start.z, 0.35F, r, g, b, alpha);
-                    drawFlatRibbon(consumer, mat, t.start.x, y, t.start.z - len, t.start.x, y, t.start.z + len, 0.35F, r, g, b, alpha);
-                    drawRing(consumer, mat, t.start.x, y + 0.01, t.start.z, len * 0.55F, len * 0.45F, 24, r, g, b, alpha);
+                    drawFlatRibbon(consumer, mat, relStart.x - len, y, relStart.z, relStart.x + len, y, relStart.z, 0.35F, r, g, b, alpha);
+                    drawFlatRibbon(consumer, mat, relStart.x, y, relStart.z - len, relStart.x, y, relStart.z + len, 0.35F, r, g, b, alpha);
+                    drawRing(consumer, mat, relStart.x, y + 0.01, relStart.z, len * 0.55F, len * 0.45F, 24, r, g, b, alpha);
                 }
-                case LASER_BEAM -> drawBeam(consumer, mat, t.start, t.end, t.radius, r, g, b, alpha);
+                case LASER_BEAM -> drawBeam(consumer, mat, relStart, relEnd, t.radius, r, g, b, alpha);
                 default -> {}
             }
         }
 
-        poseStack.popPose();
         bufferSource.endBatch(RenderType.lightning());
     }
 
@@ -214,9 +224,9 @@ public final class TelegraphRenderer {
             float iz1 = (float) (cz + Math.sin(a1) * innerR);
             float fy = (float) cy;
             vc.addVertex(mat, ix0, fy, iz0).setColor(r, g, b, a);
-            vc.addVertex(mat, ox0, fy, oz0).setColor(r, g, b, a);
-            vc.addVertex(mat, ox1, fy, oz1).setColor(r, g, b, a);
             vc.addVertex(mat, ix1, fy, iz1).setColor(r, g, b, a);
+            vc.addVertex(mat, ox1, fy, oz1).setColor(r, g, b, a);
+            vc.addVertex(mat, ox0, fy, oz0).setColor(r, g, b, a);
         }
     }
 

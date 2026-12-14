@@ -264,7 +264,7 @@ public class SilverAcropolisStructure extends Structure {
             BlockState pillarTop = AetherBlocks.PILLAR_TOP.get().defaultBlockState();
             BlockState cloud = AetherBlocks.COLD_AERCLOUD.get().defaultBlockState();
             BlockState blueCloud = AetherBlocks.BLUE_AERCLOUD.get().defaultBlockState();
-            BlockState glass = AetherBlocks.QUICKSOIL_GLASS.get().defaultBlockState();
+            BlockState glass = ModRegistries.LOCKED_QUICKSOIL_GLASS.get().defaultBlockState();
             BlockState bossDoor = DungeonBuildHelper.invisibleDoorway(AetherBlocks.BOSS_DOORWAY_ANGELIC_STONE.get().defaultBlockState());
             BlockState treasureDoor = DungeonBuildHelper.sealedDoorway(AetherBlocks.TREASURE_DOORWAY_ANGELIC_STONE.get().defaultBlockState());
 

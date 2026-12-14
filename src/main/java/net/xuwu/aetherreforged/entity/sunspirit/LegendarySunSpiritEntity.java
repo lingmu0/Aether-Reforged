@@ -176,7 +176,6 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     private int tabletCycleTick;
     private float tabletSpinSpeed;
     private boolean tabletFireThisTick;
-    private long lastShieldChipTick = Long.MIN_VALUE;
     private double phaseOneMaxHealth = -1.0;
     private final List<Vec3> recentConeSpots = new ArrayList<>();
     private double ab16Yaw;
@@ -471,23 +470,17 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
 
         amount = protectedDamage(source, amount, net.xuwu.aetherreforged.core.AetherReforgedConfig.SUN);
         if (amount <= 0 && !(source.getDirectEntity() instanceof Snowball)) return false;
-        // While Blue Solar Shield is up: attacks chip the Solar Shield (cold/snowballs deal 3x shield damage!)
+        // While Blue Solar Shield is up: every non-fire attack chips the Solar Shield (cold/snowballs deal 3x shield damage!)
         if (this.solarShield > 0.0F && !this.isFrozenVulnerable()) {
             boolean isFrost = source.is(DamageTypeTags.IS_FREEZING)
                     || source.getDirectEntity() instanceof Snowball;
-            long now = this.level().getGameTime();
-            int shieldCooldown = isFrost ? 5 : 10;
-            if (now - this.lastShieldChipTick < shieldCooldown) {
-                return false;
-            }
-            this.lastShieldChipTick = now;
             float shieldDmg = isFrost
                     ? Math.max(180.0F, Math.min(400.0F, amount * 24.0F))
                     : Math.max(25.0F, Math.min(130.0F, amount * 9.0F));
             this.solarShield = Math.max(0.0F, this.solarShield - shieldDmg);
             this.setSecondaryValue(this.solarShield);
-            this.playSound(SoundEvents.GLASS_HIT, 1.0F, isFrost ? 1.5F : 0.9F);
             if (this.level() instanceof ServerLevel sl) {
+                sl.playSound(null, getX(), getY(), getZ(), SoundEvents.GLASS_HIT, SoundSource.HOSTILE, 2.2F, isFrost ? 1.5F : 0.95F);
                 sendFx(sl, isFrost ? ParticleTypes.SNOWFLAKE : ParticleTypes.CRIT,
                         getX(), getY() + 1.8, getZ(), 10, 1.0, 1.0, 1.0, 0.08);
             }

@@ -6,6 +6,7 @@ import com.aetherteam.aether.entity.AetherEntityTypes;
 import com.aetherteam.aether.entity.monster.dungeon.FireMinion;
 import com.aetherteam.aether.item.AetherItems;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -86,6 +87,8 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
     );
 
     private final List<Vec3> sunPillarTargets = new ArrayList<>();
+    private final List<Vec3> fireMinionTargets = new ArrayList<>();
+    private Vec3 meteorTarget = null;
     public static final double BEAM_HEIGHT = 2.2;
     private static final EntityDataAccessor<Vector3f> BEAM_OFFSET =
             SynchedEntityData.defineId(RemasteredSunSpiritEntity.class, EntityDataSerializers.VECTOR3);
@@ -191,9 +194,11 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
         this.bossEvent.setColor(BossEvent.BossBarColor.RED);
         this.refillSecondaryBar();
         if (this.level() instanceof ServerLevel sl) {
+            Vec3 floor = new Vec3(this.getX(), resolveArenaFloorY(this.getX(), this.getZ()), this.getZ());
             ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_WAVE,
-                    this.position(), Vec3.ZERO, 14.0F, 18, 0xEEFF8822);
+                    floor, Vec3.ZERO, 14.0F, 18, 0xEEFF8822);
             ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS, position().add(0, 1.5, 0), position().add(0, 1.5, 0), 2.6F, 10, 0xEEFF8A1C);
+            sl.sendParticles(ParticleTypes.FLAME, getX(), getY() + 1.5, getZ(), 40, 1.4, 1.2, 1.4, 0.14);
         }
     }
 
@@ -394,30 +399,87 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
         if (!action.id().equals("helios_beam") || stageTick == 0) facePosition(target.position());
         this.setDeltaMovement(this.getDeltaMovement().scale(0.75));
         switch (action.id()) {
+            case "solar_barrage" -> {
+                if (stageTick == 0) {
+                    Vec3 chest = this.position().add(0, 1.8, 0);
+                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS,
+                            chest, chest, 1.6F, action.windupTicks(), 0xEEFF8A1C);
+                    sl.sendParticles(ParticleTypes.FLAME, chest.x, chest.y, chest.z, 18, 0.7, 0.7, 0.7, 0.08);
+                    this.playSound(SoundEvents.BLAZE_AMBIENT, 1.4F, 1.15F);
+                }
+            }
             case "flare_whip" -> {
                 if (stageTick == 0) {
-                    Vec3 ground = new Vec3(this.getX(), getArenaFloorY(), this.getZ());
+                    Vec3 ground = new Vec3(this.getX(), resolveArenaFloorY(this.getX(), this.getZ()), this.getZ());
                     ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_MARK,
-                            ground, ground, 10.5F, action.windupTicks(), 0xCCFF6C1A);
+                            ground, ground, 10.5F, action.windupTicks(), 0xEEFF6C1A);
                     this.playSound(SoundEvents.BLAZE_SHOOT, 1.5F, 0.7F);
+                }
+                if (stageTick % 3 == 0) {
+                    sl.sendParticles(ParticleTypes.FLAME, getX(), getY() + 1.5, getZ(), 14, 1.3, 0.8, 1.3, 0.09);
                 }
             }
             case "sun_pillars" -> {
                 if (stageTick == 0) {
                     this.sunPillarTargets.clear();
-                    double floorY = getArenaFloorY();
-                    this.sunPillarTargets.add(clampInsideArena(new Vec3(target.getX(), floorY, target.getZ())));
+                    Vec3 first = clampInsideArena(new Vec3(target.getX(), resolveArenaFloorY(target.getX(), target.getZ()), target.getZ()));
+                    this.sunPillarTargets.add(first);
                     for (int i = 0; i < 3; i++) {
                         double a = this.random.nextDouble() * Math.PI * 2.0;
                         double r = 3.5 + this.random.nextDouble() * 6.5;
-                        this.sunPillarTargets.add(clampInsideArena(new Vec3(
-                                target.getX() + Math.cos(a) * r, floorY, target.getZ() + Math.sin(a) * r)));
+                        double px = target.getX() + Math.cos(a) * r;
+                        double pz = target.getZ() + Math.sin(a) * r;
+                        Vec3 clamped = clampInsideArena(new Vec3(px, resolveArenaFloorY(px, pz), pz));
+                        this.sunPillarTargets.add(new Vec3(clamped.x, resolveArenaFloorY(clamped.x, clamped.z), clamped.z));
                     }
                     for (Vec3 p : this.sunPillarTargets) {
                         ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_MARK,
-                                p, p, 2.8F, action.windupTicks(), 0xDDFFA824);
+                                p, p, 2.8F, action.windupTicks(), 0xEEFFA824);
                     }
                     this.playSound(SoundEvents.FIRECHARGE_USE, 1.5F, 0.75F);
+                }
+                if (stageTick % 4 == 0) {
+                    for (Vec3 p : this.sunPillarTargets) {
+                        sl.sendParticles(ParticleTypes.FLAME, p.x, p.y + 0.35, p.z, 8, 1.1, 0.25, 1.1, 0.03);
+                        sl.sendParticles(ParticleTypes.END_ROD, p.x, p.y + 0.5, p.z, 3, 0.6, 0.8, 0.6, 0.04);
+                    }
+                }
+            }
+            case "fire_minions" -> {
+                if (stageTick == 0) {
+                    this.fireMinionTargets.clear();
+                    double yaw = Math.toRadians(getYRot());
+                    for (int i = 0; i < 2; i++) {
+                        double offset = i == 0 ? -3.5 : 3.5;
+                        Vec3 raw = clampInsideArena(position().add(offset * Math.cos(yaw), 0.0, offset * Math.sin(yaw)));
+                        Vec3 spot = new Vec3(raw.x, resolveArenaFloorY(raw.x, raw.z), raw.z);
+                        this.fireMinionTargets.add(spot);
+                        ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_MARK,
+                                spot, spot, 1.8F, action.windupTicks() + 3, 0xEEFF8022);
+                    }
+                    this.playSound(SoundEvents.BLAZE_SHOOT, 1.4F, 0.9F);
+                }
+                if (stageTick % 4 == 0) {
+                    for (Vec3 spot : this.fireMinionTargets) {
+                        sl.sendParticles(ParticleTypes.FLAME, spot.x, spot.y + 0.4, spot.z, 6, 0.6, 0.4, 0.6, 0.03);
+                    }
+                }
+            }
+            case "supernova_meteor" -> {
+                if (stageTick == 0) {
+                    Vec3 clamped = clampInsideArena(new Vec3(target.getX(), resolveArenaFloorY(target.getX(), target.getZ()), target.getZ()));
+                    this.meteorTarget = new Vec3(clamped.x, resolveArenaFloorY(clamped.x, clamped.z), clamped.z);
+                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_MARK,
+                            this.meteorTarget, this.meteorTarget, 6.5F, action.windupTicks() + 4, 0xEEFF7A1A);
+                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS,
+                            position().add(0, 2.2, 0), position().add(0, 2.2, 0), 2.4F, action.windupTicks(), 0xEEFF9A22);
+                    this.playSound(SoundEvents.BLAZE_AMBIENT, 1.8F, 0.65F);
+                }
+                if (stageTick % 4 == 0) {
+                    sl.sendParticles(ParticleTypes.FLAME, getX(), getY() + 2.4, getZ(), 14, 1.2, 0.9, 1.2, 0.09);
+                    if (this.meteorTarget != null) {
+                        sl.sendParticles(ParticleTypes.LAVA, meteorTarget.x, meteorTarget.y + 0.3, meteorTarget.z, 4, 2.2, 0.1, 2.2, 0.02);
+                    }
                 }
             }
             case "helios_beam" -> {
@@ -427,10 +489,24 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
                     this.playSound(SoundEvents.BEACON_ACTIVATE, 1.8F, 0.85F);
                 }
                 float yaw = Mth.approachDegrees(getYRot(), (float) Math.toDegrees(beamStartYawRad), 10);
-                aimBeam(target, Math.toRadians(yaw));
+                Vec3 beamEnd = aimBeam(target, Math.toRadians(yaw));
+                if (stageTick % 4 == 0) {
+                    Vec3 chest = position().add(0, BEAM_HEIGHT, 0);
+                    sl.sendParticles(ParticleTypes.END_ROD, chest.x, chest.y, chest.z, 6, 0.45, 0.45, 0.45, 0.04);
+                    sl.sendParticles(ParticleTypes.FLAME, chest.x, chest.y, chest.z, 8, 0.55, 0.55, 0.55, 0.06);
+                }
+                if (stageTick % 6 == 0) {
+                    Vec3 floorHit = new Vec3(beamEnd.x, resolveArenaFloorY(beamEnd.x, beamEnd.z), beamEnd.z);
+                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_MARK,
+                            floorHit, floorHit, 1.6F, 7, 0xEEFFD242);
+                }
             }
             case "frost_volley" -> {
                 if (stageTick == 0) {
+                    Vec3 chest = position().add(0, 1.8, 0);
+                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS,
+                            chest, chest, 1.8F, action.windupTicks(), 0xEE5CE8FF);
+                    sl.sendParticles(ParticleTypes.SNOWFLAKE, chest.x, chest.y, chest.z, 24, 0.9, 0.9, 0.9, 0.08);
                     this.playSound(AetherSoundEvents.ENTITY_SUN_SPIRIT_SHOOT_ICE.get(), 1.6F, 1.25F);
                 }
             }
@@ -445,6 +521,12 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
         switch (action.id()) {
             case "solar_barrage" -> {
                 facePosition(target.position());
+                if (stageTick == 15) {
+                    Vec3 chest = this.position().add(0, 1.8, 0);
+                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS,
+                            chest, chest, 1.3F, 6, 0xEE5CE8FF);
+                    sl.sendParticles(ParticleTypes.SNOWFLAKE, chest.x, chest.y, chest.z, 14, 0.6, 0.6, 0.6, 0.06);
+                }
                 if (stageTick == 2 || stageTick == 10 || stageTick == 18) {
                     Vec3 spawn = this.position().add(0, 1.8, 0);
                     Vec3 dir = target.getEyePosition().subtract(spawn).normalize();
@@ -468,9 +550,22 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
                 if (stageTick == 2) {
                     double yaw = CombatGeometry.yawDegreesToRad(this.getYRot());
                     this.playSound(SoundEvents.BLAZE_SHOOT, 1.8F, 0.75F);
-                    Vec3 ground = new Vec3(this.getX(), getArenaFloorY(), this.getZ());
+                    Vec3 ground = new Vec3(this.getX(), resolveArenaFloorY(this.getX(), this.getZ()), this.getZ());
                     ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_WAVE,
-                            ground, Vec3.ZERO, 10.5F, 10, 0xEEFF6B1A);
+                            ground, new Vec3(1.5, 0, 0), 10.5F, 12, 0xEEFF6B1A);
+                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS,
+                            ground.add(0, 1.0, 0), ground.add(0, 1.0, 0), 3.0F, 10, 0xEEFF8A1C);
+                    for (int step = -6; step <= 6; step++) {
+                        double a = yaw + Math.toRadians(step * 15.0);
+                        double fx = -Math.sin(a);
+                        double fz = Math.cos(a);
+                        for (double r = 3.0; r <= 10.0; r += 2.3) {
+                            sl.sendParticles(ParticleTypes.FLAME, ground.x + fx * r, ground.y + 0.7, ground.z + fz * r,
+                                    3, 0.3, 0.25, 0.3, 0.04);
+                        }
+                        sl.sendParticles(ParticleTypes.LAVA, ground.x + fx * 9.2, ground.y + 0.6, ground.z + fz * 9.2,
+                                1, 0.2, 0.2, 0.2, 0.02);
+                    }
                     for (LivingEntity p : getArenaVictims()) {
                         if (CombatGeometry.isInsideArc(ground, yaw, p.position(), 0.0, 10.5, Math.toRadians(95.0), 4.0)) {
                             p.hurt(new DamageSource(damageSources().inFire().typeHolder(), this, this), scaledDamage(11.0F));
@@ -485,8 +580,13 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
                     ModNetworking.broadcastCameraShake(sl, this.position(), 0.7F, 10);
                     for (Vec3 p : this.sunPillarTargets) {
                         ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_RAY,
-                                p, p.add(0, 12, 0), 1.4F, 10, 0xEEFF9A22);
-                        ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS, p.add(0, .6, 0), p.add(0, .6, 0), 1.4F, 10, 0xEEFF8A1C);
+                                p, p.add(0, 14, 0), 1.6F, 14, 0xEEFF9A22);
+                        ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_WAVE,
+                                p, new Vec3(0.8, 0, 0), 3.2F, 10, 0xEEFFB830);
+                        ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS,
+                                p.add(0, 0.6, 0), p.add(0, 0.6, 0), 1.8F, 12, 0xEEFF8A1C);
+                        sl.sendParticles(ParticleTypes.FLAME, p.x, p.y + 1.5, p.z, 22, 1.0, 2.8, 1.0, 0.08);
+                        sl.sendParticles(ParticleTypes.LAVA, p.x, p.y + 0.6, p.z, 8, 1.0, 0.5, 1.0, 0.05);
                         for (LivingEntity pl : getArenaVictims()) {
                             if (Math.hypot(pl.getX() - p.x, pl.getZ() - p.z) <= 2.9) {
                                 pl.hurt(new DamageSource(damageSources().inFire().typeHolder(), this, this), scaledDamage(10.5F));
@@ -500,17 +600,26 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
                 if (stageTick == 3) {
                     int existing = sl.getEntitiesOfClass(FireMinion.class, getArenaBounds().inflate(4.0)).size();
                     if (existing < 3) {
+                        double yaw = Math.toRadians(getYRot());
                         for (int i = 0; i < 2; i++) {
                             FireMinion minion = AetherEntityTypes.FIRE_MINION.get().create(sl);
                             if (minion != null) {
-                                double yaw = Math.toRadians(getYRot());
-                                double offset = i == 0 ? -3.5 : 3.5;
-                                Vec3 spawn = clampInsideArena(position().add(offset * Math.cos(yaw), .5, offset * Math.sin(yaw)));
-                                minion.moveTo(spawn.x, spawn.y, spawn.z);
+                                Vec3 spawn;
+                                if (i < this.fireMinionTargets.size()) {
+                                    spawn = this.fireMinionTargets.get(i);
+                                } else {
+                                    double offset = i == 0 ? -3.5 : 3.5;
+                                    Vec3 raw = clampInsideArena(position().add(offset * Math.cos(yaw), 0.0, offset * Math.sin(yaw)));
+                                    spawn = new Vec3(raw.x, resolveArenaFloorY(raw.x, raw.z), raw.z);
+                                }
+                                minion.moveTo(spawn.x, spawn.y + 0.25, spawn.z);
                                 if (sl.addFreshEntity(minion)) {
                                     minion.setTarget(target);
+                                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_RAY,
+                                            spawn, spawn.add(0, 4.5, 0), 0.65F, 9, 0xEEFF9028);
                                     ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS,
-                                            spawn, spawn, 1.15F, 9, 0xFFFF9028);
+                                            spawn.add(0, 0.8, 0), spawn.add(0, 0.8, 0), 1.35F, 9, 0xFFFF9028);
+                                    sl.sendParticles(ParticleTypes.FLAME, spawn.x, spawn.y + 0.8, spawn.z, 16, 0.6, 0.6, 0.6, 0.08);
                                 }
                             }
                         }
@@ -519,7 +628,10 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
             }
             case "supernova_meteor" -> {
                 if (stageTick == 4) {
-                    Vec3 drop = new Vec3(target.getX(), getArenaFloorY(), target.getZ());
+                    Vec3 drop = this.meteorTarget != null
+                            ? this.meteorTarget
+                            : new Vec3(target.getX(), resolveArenaFloorY(target.getX(), target.getZ()), target.getZ());
+                    this.meteorTarget = null;
                     sl.addFreshEntity(new SunMeteorEntity(sl, this, drop, scaledDamage(12.5F)));
                     this.playSound(AetherSoundEvents.ENTITY_SUN_SPIRIT_SHOOT_FIRE.get(), 2.0F, 0.65F);
                 }
@@ -529,6 +641,11 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
                 double yaw = beamStartYawRad + Math.toRadians(130.0) * progress;
                 Vec3 start = position().add(0, BEAM_HEIGHT, 0);
                 Vec3 end = aimBeam(target, yaw);
+                if (stageTick % 2 == 0) {
+                    double hitY = resolveArenaFloorY(end.x, end.z);
+                    sl.sendParticles(ParticleTypes.FLAME, end.x, hitY + 0.35, end.z, 6, 0.45, 0.3, 0.45, 0.06);
+                    sl.sendParticles(ParticleTypes.LAVA, end.x, hitY + 0.2, end.z, 2, 0.3, 0.15, 0.3, 0.04);
+                }
                 // Check each sweep step so distant players cannot fall between four-tick samples.
                 for (LivingEntity p : getArenaVictims()) {
                     if (stageTick < nextBeamHit.getOrDefault(p.getId(), 0)) continue;
@@ -555,10 +672,26 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
         }
     }
 
-    private double getArenaFloorY() {
-        // SolarCitadelStructure puts the lower room bound at floor block Y - 1.
-        if (getDungeon() != null) return getDungeon().roomBounds().minY + 2;
-        return getTarget() == null ? getY() : getTarget().getY();
+    private double resolveArenaFloorY(double x, double z) {
+        double fallback;
+        if (this.getDungeon() != null) {
+            // SolarCitadelStructure sets dungeon originCoordinates at (ox + 0.5, oy + 2.5, oz + 0.5) above floor block oy (walk surface oy + 1.0).
+            fallback = Mth.floor(this.getDungeon().originCoordinates().y) - 1.0;
+        } else {
+            LivingEntity t = this.getTarget();
+            fallback = t != null ? t.getY() : this.getY();
+        }
+        int bx = Mth.floor(x);
+        int bz = Mth.floor(z);
+        int startY = Mth.floor(fallback) + 1;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int dy = 0; dy <= 5; dy++) {
+            cursor.set(bx, startY - dy, bz);
+            if (this.level().hasChunkAt(cursor) && !this.level().getBlockState(cursor).getCollisionShape(this.level(), cursor).isEmpty()) {
+                return (startY - dy) + 1.0;
+            }
+        }
+        return fallback;
     }
 
     private Vec3 clampInsideArena(Vec3 pos) {

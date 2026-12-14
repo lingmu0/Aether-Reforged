@@ -407,6 +407,7 @@ public final class AetherReforgedVerificationTest {
         verifySolarCombatAndRewards(res, assets);
         verifyValkyrieGuardAssets(assets);
         verifyCuriosTooltipsAndPatchouli(res, assets);
+        verifySilverLockSunVfxAndShieldFixes(res, assets);
         verifyQueenPoses(assets);
 
         // 2. Validate Valkyrie Queen & Sun Spirit Geo + Animation parity + Texture + Glowmask files
@@ -1696,6 +1697,58 @@ public final class AetherReforgedVerificationTest {
         String curioRenderersSrc = Files.readString(Path.of("src/main/java/net/xuwu/aetherreforged/client/compat/AetherCurioRenderers.java"));
         assertTrue(curioRenderersSrc.contains("mc.screen == null"),
                 "AetherCurioRenderers.openCuriosScreen must guard against opening when a screen is already active");
+    }
+
+    private static void verifySilverLockSunVfxAndShieldFixes(Path res, Path assets) throws Exception {
+        // 1. All 6 locked Silver Dungeon masonry/glass blocks have blockstates, wall tag, and bilingual lang keys
+        JsonObject zh = readJson(assets.resolve("lang/zh_cn.json"));
+        JsonObject en = readJson(assets.resolve("lang/en_us.json"));
+        for (String blockId : List.of(
+                "locked_quicksoil_glass", "locked_pillar", "locked_pillar_top",
+                "locked_angelic_stairs", "locked_angelic_slab", "locked_angelic_wall")) {
+            Path bs = assets.resolve("blockstates/" + blockId + ".json");
+            assertTrue(Files.isRegularFile(bs), "Missing blockstate JSON: " + bs);
+            readJson(bs);
+            String langKey = "block.aether_reforged." + blockId;
+            assertTrue(zh.has(langKey) && en.has(langKey), "Missing lang key for " + langKey);
+        }
+        JsonObject wallsTag = readJson(res.resolve("data/minecraft/tags/block/walls.json"));
+        assertTrue(wallsTag.getAsJsonArray("values").contains(new JsonPrimitive("aether_reforged:locked_angelic_wall")),
+                "minecraft:walls block tag must include aether_reforged:locked_angelic_wall");
+
+        String grandHallSrc = Files.readString(Path.of("src/main/java/net/xuwu/aetherreforged/worldgen/structure/SilverGrandThroneHallPiece.java"));
+        for (String forbidden : List.of(
+                "AetherBlocks.QUICKSOIL_GLASS", "AetherBlocks.ANGELIC_STONE", "AetherBlocks.LIGHT_ANGELIC_STONE",
+                "AetherBlocks.PILLAR.", "AetherBlocks.PILLAR_TOP", "AetherBlocks.ANGELIC_STAIRS",
+                "AetherBlocks.ANGELIC_SLAB", "AetherBlocks.ANGELIC_WALL", "Blocks.BLUE_TERRACOTTA",
+                "Blocks.GOLD_BLOCK", "Blocks.GLOWSTONE")) {
+            assertTrue(!grandHallSrc.contains(forbidden),
+                    "SilverGrandThroneHallPiece must not use breakable block " + forbidden);
+        }
+        String facadeSrc = Files.readString(Path.of("src/main/java/net/xuwu/aetherreforged/worldgen/structure/SilverAcropolisFacadePiece.java"));
+        for (String forbidden : List.of(
+                "AetherBlocks.ANGELIC_STONE", "AetherBlocks.LIGHT_ANGELIC_STONE",
+                "AetherBlocks.PILLAR.", "AetherBlocks.PILLAR_TOP", "AetherBlocks.ANGELIC_STAIRS",
+                "AetherBlocks.ANGELIC_SLAB", "AetherBlocks.ANGELIC_WALL",
+                "Blocks.GOLD_BLOCK", "Blocks.GLOWSTONE")) {
+            assertTrue(!facadeSrc.contains(forbidden),
+                    "SilverAcropolisFacadePiece must not use breakable block " + forbidden);
+        }
+
+        // 2. Sun Spirit Acolyte ground telegraph Y resolution (not buried at roomBounds().minY + 2) & AFTER_ENTITIES rendering
+        String servantSrc = Files.readString(Path.of("src/main/java/net/xuwu/aetherreforged/entity/sunspirit/RemasteredSunSpiritEntity.java"));
+        assertTrue(servantSrc.contains("resolveArenaFloorY") && !servantSrc.contains("roomBounds().minY + 2"),
+                "RemasteredSunSpiritEntity must resolve true floor surface instead of buried roomBounds().minY + 2");
+        String telegraphSrc = Files.readString(Path.of("src/main/java/net/xuwu/aetherreforged/client/vfx/TelegraphRenderer.java"));
+        assertTrue(telegraphSrc.contains("RenderLevelStageEvent.Stage.AFTER_ENTITIES"),
+                "TelegraphRenderer must render in AFTER_ENTITIES for Iris/Fabulous compatibility");
+
+        // 3. Legendary Sun Spirit shield damage: no Long.MIN_VALUE subtraction overflow / chip cooldown blocking non-ice hits!
+        String legendarySrc = Files.readString(Path.of("src/main/java/net/xuwu/aetherreforged/entity/sunspirit/LegendarySunSpiritEntity.java"));
+        assertTrue(!legendarySrc.contains("lastShieldChipTick") && !legendarySrc.contains("shieldCooldown"),
+                "LegendarySunSpiritEntity must not gate Solar Shield damage behind lastShieldChipTick/Long.MIN_VALUE overflow");
+        assertTrue(legendarySrc.contains("Math.max(25.0F, Math.min(130.0F, amount * 9.0F))"),
+                "LegendarySunSpiritEntity must allow every non-fire melee/ranged hit to chip Solar Shield");
     }
 
     private static void assertTrue(boolean cond, String message) {

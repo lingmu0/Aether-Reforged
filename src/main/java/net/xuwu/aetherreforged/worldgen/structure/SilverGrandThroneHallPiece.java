@@ -263,26 +263,26 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
                 if (lx >= ARENA_MIN_X && lx <= ARENA_MAX_X && lz >= ARENA_MIN_Z && lz <= ARENA_MAX_Z) continue;
                 boolean outerEdge = lx == LOCAL_MIN_X || lx == LOCAL_MAX_X || lz == LOCAL_MIN_Z;
                 if (outerEdge) {
-                    setLocal(level, box, lx, 4, lz, p.lightAngelic);
+                    setLocal(level, box, lx, 4, lz, p.lockedLight);
                 } else {
-                    setLocal(level, box, lx, 4, lz, p.angelic);
+                    setLocal(level, box, lx, 4, lz, p.lockedAngelic);
                 }
             }
         }
 
         // Low outer balustrade along the stylobate edge (between columns)
         for (int lz = -12; lz <= 29; lz++) {
-            setLocal(level, box, -6, 5, lz, p.angelicWall);
-            setLocal(level, box, 37, 5, lz, p.angelicWall);
+            setLocal(level, box, -6, 5, lz, p.lockedAngelicWall);
+            setLocal(level, box, 37, 5, lz, p.lockedAngelicWall);
         }
         for (int lx = -6; lx <= 37; lx++) {
-            setLocal(level, box, lx, 5, -12, p.angelicWall);
+            setLocal(level, box, lx, 5, -12, p.lockedAngelicWall);
         }
         for (int lx = -6; lx <= -1; lx++) {
-            setLocal(level, box, lx, 5, 29, p.angelicWall);
+            setLocal(level, box, lx, 5, 29, p.lockedAngelicWall);
         }
         for (int lx = 32; lx <= 37; lx++) {
-            setLocal(level, box, lx, 5, 29, p.angelicWall);
+            setLocal(level, box, lx, 5, 29, p.lockedAngelicWall);
         }
 
         // Monumental Double-Height Peristyle Columns (Y=5..24)
@@ -304,20 +304,20 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
                 boolean onColonnadeBeam = lx <= -5 || lx >= 36 || lz <= -11 || (lz >= 28 && (lx <= 0 || lx >= 31));
                 if (onColonnadeBeam) {
                     boolean triglyph = ((lx + 100) % 4 == 2) || ((lz + 100) % 4 == 0);
-                    setLocal(level, box, lx, 25, lz, triglyph ? p.lightAngelic : p.angelic);
+                    setLocal(level, box, lx, 25, lz, triglyph ? p.lockedLight : p.lockedAngelic);
                 }
                 boolean corniceRim = lx == LOCAL_MIN_X || lx == LOCAL_MAX_X || lz == LOCAL_MIN_Z || (lz == 30 && (lx <= -1 || lx >= 32));
-                setLocal(level, box, lx, 26, lz, corniceRim ? p.lightAngelic : p.angelic);
+                setLocal(level, box, lx, 26, lz, corniceRim ? p.lockedLight : p.lockedAngelic);
             }
         }
     }
 
     private void placeExteriorColumn(WorldGenLevel level, BoundingBox box, Palette p, int lx, int lz) {
-        setLocal(level, box, lx, 5, lz, p.angelic);
+        setLocal(level, box, lx, 5, lz, p.lockedAngelic);
         for (int ly = 6; ly <= 23; ly++) {
-            setLocal(level, box, lx, ly, lz, p.pillar);
+            setLocal(level, box, lx, ly, lz, p.lockedPillar);
         }
-        setLocal(level, box, lx, 24, lz, p.pillarTop);
+        setLocal(level, box, lx, 24, lz, p.lockedPillarTop);
     }
 
     private void buildBossArenaShellAndFloor(WorldGenLevel level, BoundingBox box, Palette p) {
@@ -406,13 +406,13 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         if (ly == 12 || ly == 23) {
             return p.lockedLight;
         }
-        // Four tall arched Clerestory Quicksoil Glass bays along each side wall (Y=14..21)
+        // Four tall arched Clerestory Locked Quicksoil Glass bays along each side wall (Y=14..21)
         if (ly >= 14 && ly <= 21) {
             int[][] bays = {{-5, -1}, {3, 7}, {11, 15}, {19, 23}};
             for (int[] bay : bays) {
                 if (lz >= bay[0] && lz <= bay[1]) {
                     boolean archCorner = ly == 21 && (lz == bay[0] || lz == bay[1]);
-                    return archCorner ? p.lockedLight : p.quicksoilGlass;
+                    return archCorner ? p.lockedLight : p.lockedQuicksoilGlass;
                 }
             }
         }
@@ -435,7 +435,7 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
             if (dist <= 0.92) {
                 // Golden sun-cross tracery inside the rose window
                 if (ly == 17 || lx == 15 || lx == 16) return p.lockedLight;
-                return p.quicksoilGlass;
+                return p.lockedQuicksoilGlass;
             }
             if (dist <= 1.25) {
                 return p.lockedLight;
@@ -444,7 +444,7 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         // Flanking upper clerestory lancets (X=1..4 and X=27..30, Y=15..20)
         if (ly >= 15 && ly <= 20 && ((lx >= 1 && lx <= 4) || (lx >= 27 && lx <= 30))) {
             boolean archCorner = ly == 20 && (lx == 1 || lx == 4 || lx == 27 || lx == 30);
-            return archCorner ? p.lockedLight : p.quicksoilGlass;
+            return archCorner ? p.lockedLight : p.lockedQuicksoilGlass;
         }
         return weatheredLocked(lx, ly, ARENA_MIN_Z, p);
     }
@@ -481,13 +481,12 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
                         setLocal(level, box, lx, 6, lz, p.lockedAngelic);
                     }
                 }
-                // Tier 3 Royal Throne Deck (Y=7, walking surface Y=8)
+                // Tier 3 Royal Throne Deck (Y=7, walking surface Y=8 — 100% unbreakable over the under-throne vault!)
                 boolean onDeck = (lz <= -5) || (lx >= 13 && lx <= 18 && lz <= -2);
                 if (onDeck) {
                     BlockState deckMat = p.lockedAngelic;
                     if (lx == 15 || lx == 16) {
-                        if (lz >= -7 && lz <= -3) deckMat = p.blueTerracotta;
-                        else if (lz == -2) deckMat = p.lockedLight;
+                        if (lz >= -7 && lz <= -2) deckMat = p.lockedLight;
                     } else if ((lx == 14 || lx == 17) && lz >= -8 && lz <= -2) {
                         deckMat = p.lockedLight;
                     } else if (lz == -5 && (lx == 9 || lx == 22)) {
@@ -520,8 +519,8 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         }
         // Shrine doorway flanking pilasters
         for (int ly = 5; ly <= 6; ly++) {
-            setLocal(level, box, 13, ly, -2, p.pillar);
-            setLocal(level, box, 18, ly, -2, p.pillar);
+            setLocal(level, box, 13, ly, -2, p.lockedPillar);
+            setLocal(level, box, 18, ly, -2, p.lockedPillar);
         }
         setLocal(level, box, 13, 7, -2, p.lockedLight);
         setLocal(level, box, 18, 7, -2, p.lockedLight);
@@ -546,11 +545,11 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
             int sx1 = side == 0 ? 12 : 22;
             for (int lx = sx0; lx <= sx1; lx++) {
                 // Step 1 (Y=5 at Z=0) -> Tier 1 landing (Z=-1, Y=5)
-                setLocal(level, box, lx, 5, 0, p.stairsNorth);
+                setLocal(level, box, lx, 5, 0, p.lockedStairsNorth);
                 // Step 2 (Y=6 at Z=-2) -> Tier 2 landing (Z=-3, Y=6)
-                setLocal(level, box, lx, 6, -2, p.stairsNorth);
+                setLocal(level, box, lx, 6, -2, p.lockedStairsNorth);
                 // Step 3 (Y=7 at Z=-4) -> Throne Deck (Z=-9..-5, Y=7, walk Y=8)
-                setLocal(level, box, lx, 7, -4, p.stairsNorth);
+                setLocal(level, box, lx, 7, -4, p.lockedStairsNorth);
             }
         }
 
@@ -562,13 +561,13 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
                     setLocal(level, box, bx, ly, lz, ly == topY ? p.lockedLight : p.lockedAngelic);
                 }
                 if (lz == -8 || lz == -5 || lz == 0) {
-                    setLocal(level, box, bx, topY + 1, lz, p.pillar);
-                    setLocal(level, box, bx, topY + 2, lz, p.pillarTop);
+                    setLocal(level, box, bx, topY + 1, lz, p.lockedPillar);
+                    setLocal(level, box, bx, topY + 2, lz, p.lockedPillarTop);
                     if (lz == 0 || lz == -8) {
-                        setLocal(level, box, bx, topY + 3, lz, p.glowstone);
+                        setLocal(level, box, bx, topY + 3, lz, p.lockedLight);
                     }
                 } else {
-                    setLocal(level, box, bx, topY + 1, lz, p.angelicWall);
+                    setLocal(level, box, bx, topY + 1, lz, p.lockedAngelicWall);
                 }
             }
         }
@@ -577,32 +576,32 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         // High gilded backrest at Z=-8
         for (int ly = 8; ly <= 11; ly++) {
             setLocal(level, box, 14, ly, -8, p.lockedLight);
-            setLocal(level, box, 15, ly, -8, p.blueTerracotta);
-            setLocal(level, box, 16, ly, -8, p.blueTerracotta);
+            setLocal(level, box, 15, ly, -8, p.lockedAngelic);
+            setLocal(level, box, 16, ly, -8, p.lockedAngelic);
             setLocal(level, box, 17, ly, -8, p.lockedLight);
         }
-        // Golden winged crown crest atop the throne backrest
-        setLocal(level, box, 14, 11, -8, p.goldBlock);
-        setLocal(level, box, 17, 11, -8, p.goldBlock);
-        setLocal(level, box, 15, 12, -8, p.goldBlock);
-        setLocal(level, box, 16, 12, -8, p.goldBlock);
-        setLocal(level, box, 15, 13, -8, p.glowstone);
-        setLocal(level, box, 16, 13, -8, p.glowstone);
+        // Radiant winged crown crest atop the throne backrest
+        setLocal(level, box, 14, 11, -8, p.lockedLight);
+        setLocal(level, box, 17, 11, -8, p.lockedLight);
+        setLocal(level, box, 15, 12, -8, p.lockedLight);
+        setLocal(level, box, 16, 12, -8, p.lockedLight);
+        setLocal(level, box, 15, 13, -8, p.lockedLight);
+        setLocal(level, box, 16, 13, -8, p.lockedLight);
         // Twin flanking throne spire columns at (13, -8) & (18, -8)
         for (int tx : new int[]{13, 18}) {
             for (int ly = 8; ly <= 12; ly++) {
-                setLocal(level, box, tx, ly, -8, p.pillar);
+                setLocal(level, box, tx, ly, -8, p.lockedPillar);
             }
-            setLocal(level, box, tx, 13, -8, p.pillarTop);
+            setLocal(level, box, tx, 13, -8, p.lockedPillarTop);
             // Sculpted throne armrests at Z=-7
             setLocal(level, box, tx, 8, -7, p.lockedLight);
-            setLocal(level, box, tx, 9, -7, p.goldBlock);
+            setLocal(level, box, tx, 9, -7, p.lockedAngelicSlab);
         }
         // Royal seat cushion backing at Z=-7 (high half against NORTH backrest Z=-8, open low seat facing SOUTH)
-        setLocal(level, box, 14, 8, -7, p.stairsNorth);
-        setLocal(level, box, 15, 8, -7, p.stairsNorth);
-        setLocal(level, box, 16, 8, -7, p.stairsNorth);
-        setLocal(level, box, 17, 8, -7, p.stairsNorth);
+        setLocal(level, box, 14, 8, -7, p.lockedStairsNorth);
+        setLocal(level, box, 15, 8, -7, p.lockedStairsNorth);
+        setLocal(level, box, 16, 8, -7, p.lockedStairsNorth);
+        setLocal(level, box, 17, 8, -7, p.lockedStairsNorth);
     }
 
     private void buildGuardPillarsAndDoorway(WorldGenLevel level, BoundingBox box, Palette p) {
@@ -610,9 +609,9 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         for (int px : GUARD_PILLAR_X) {
             for (int pz : GUARD_PILLAR_Z) {
                 for (int ly = 5; ly <= 7; ly++) {
-                    setLocal(level, box, px, ly, pz, p.pillar);
+                    setLocal(level, box, px, ly, pz, p.lockedPillar);
                 }
-                setLocal(level, box, px, 8, pz, p.pillarTop);
+                setLocal(level, box, px, 8, pz, p.lockedPillarTop);
             }
         }
 
@@ -624,23 +623,23 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         }
         // Grand Interior Triumphal Arch framing the Boss Doorway at Z=29
         for (int ly = 5; ly <= 7; ly++) {
-            setLocal(level, box, dx - 1, ly, 29, p.pillar);
-            setLocal(level, box, dx + 2, ly, 29, p.pillar);
+            setLocal(level, box, dx - 1, ly, 29, p.lockedPillar);
+            setLocal(level, box, dx + 2, ly, 29, p.lockedPillar);
         }
-        setLocal(level, box, dx - 1, 8, 29, p.pillarTop);
-        setLocal(level, box, dx + 2, 8, 29, p.pillarTop);
+        setLocal(level, box, dx - 1, 8, 29, p.lockedPillarTop);
+        setLocal(level, box, dx + 2, 8, 29, p.lockedPillarTop);
         for (int lx = dx - 1; lx <= dx + 2; lx++) {
             setLocal(level, box, lx, 7, ARENA_MAX_Z, p.lockedLight);
             setLocal(level, box, lx, 9, 29, p.lockedLight);
         }
         setLocal(level, box, dx, 8, 29, p.lockedLight);
         setLocal(level, box, dx + 1, 8, 29, p.lockedLight);
-        setLocal(level, box, dx, 10, 29, p.goldBlock);
-        setLocal(level, box, dx + 1, 10, 29, p.goldBlock);
+        setLocal(level, box, dx, 10, 29, p.lockedLight);
+        setLocal(level, box, dx + 1, 10, 29, p.lockedLight);
     }
 
     private void buildCathedralRoofAndSpires(WorldGenLevel level, BoundingBox box, Palette p) {
-        // 1. Pitched Stepped Cathedral Gable Roof (Y=27..34, Z=-12..30), skipping the central cupola cutout
+        // 1. Pitched Stepped Cathedral Gable Roof (Y=27..34, Z=-12..30), 100% locked unbreakable masonry
         for (int step = 0; step <= 7; step++) {
             int ly = 27 + step;
             int x0 = -5 + step * 2;
@@ -654,17 +653,17 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
                     boolean northPediment = (lz == -12);
                     boolean ridge = (step == 7 && (lx == 15 || lx == 16));
                     if (outerSlope) {
-                        setLocal(level, box, lx, ly, lz, lx == x0 ? p.stairsEast : p.stairsWest);
+                        setLocal(level, box, lx, ly, lz, lx == x0 ? p.lockedStairsEast : p.lockedStairsWest);
                     } else if (northPediment) {
                         boolean sunEmblem = (step >= 3 && step <= 5 && lx >= 14 && lx <= 17);
-                        setLocal(level, box, lx, ly, lz, sunEmblem ? p.goldBlock : p.lightAngelic);
+                        setLocal(level, box, lx, ly, lz, sunEmblem ? p.lockedLight : p.lockedAngelic);
                     } else if (ridge) {
-                        setLocal(level, box, lx, ly, lz, p.lightAngelic);
+                        setLocal(level, box, lx, ly, lz, p.lockedLight);
                     } else {
-                        // Hollow interior attic above Y=27 except shell & gable walls
+                        // Hollow interior attic above Y=27 except locked shell & gable walls
                         boolean shell = (lx <= x0 + 2 || lx >= x1 - 2 || lz == -11 || lz == 30 || step == 7);
                         if (shell) {
-                            setLocal(level, box, lx, ly, lz, p.angelic);
+                            setLocal(level, box, lx, ly, lz, p.lockedAngelic);
                         }
                     }
                 }
@@ -673,15 +672,15 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         // Roof spine cresting along Z=-12..5 and Z=24..30 at Y=35
         for (int lz = -12; lz <= 30; lz++) {
             if (Math.abs(lz - 14.5) <= 8.5) continue;
-            BlockState crest = (lz == -12 || lz == 30 || (lz % 4 == 0)) ? p.angelicWall : p.slabBottom;
+            BlockState crest = (lz == -12 || lz == 30 || (lz % 4 == 0)) ? p.lockedAngelicWall : p.lockedAngelicSlab;
             setLocal(level, box, 15, 35, lz, crest);
             setLocal(level, box, 16, 35, lz, crest);
         }
         // North Pediment Peak Acroterion Finial
-        setLocal(level, box, 15, 35, -12, p.goldBlock);
-        setLocal(level, box, 16, 35, -12, p.goldBlock);
-        setLocal(level, box, 15, 36, -12, p.glowstone);
-        setLocal(level, box, 16, 36, -12, p.glowstone);
+        setLocal(level, box, 15, 35, -12, p.lockedLight);
+        setLocal(level, box, 16, 35, -12, p.lockedLight);
+        setLocal(level, box, 15, 36, -12, p.lockedAngelicWall);
+        setLocal(level, box, 16, 36, -12, p.lockedAngelicWall);
 
         // 2. Four Corner Celestial Bell-Spire Turrets (Y=27..36)
         int[][] corners = {{-5, -11}, {36, -11}, {-5, 28}, {36, 28}};
@@ -691,8 +690,8 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     boolean edge = Math.abs(dx) == 1 || Math.abs(dz) == 1;
-                    setLocal(level, box, cx + dx, 27, cz + dz, p.angelic);
-                    setLocal(level, box, cx + dx, 28, cz + dz, edge ? p.lightAngelic : p.angelic);
+                    setLocal(level, box, cx + dx, 27, cz + dz, p.lockedAngelic);
+                    setLocal(level, box, cx + dx, 28, cz + dz, edge ? p.lockedLight : p.lockedAngelic);
                 }
             }
             // Open 4-column belfry lantern (Y=29..32)
@@ -701,24 +700,24 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
                     for (int dz = -1; dz <= 1; dz++) {
                         boolean cornerCol = Math.abs(dx) == 1 && Math.abs(dz) == 1;
                         if (cornerCol) {
-                            setLocal(level, box, cx + dx, ly, cz + dz, ly == 32 ? p.pillarTop : p.pillar);
+                            setLocal(level, box, cx + dx, ly, cz + dz, ly == 32 ? p.lockedPillarTop : p.lockedPillar);
                         } else if (dx == 0 && dz == 0 && (ly == 30 || ly == 31)) {
-                            setLocal(level, box, cx, ly, cz, p.glowstone);
+                            setLocal(level, box, cx, ly, cz, p.lockedLight);
                         } else {
                             setLocal(level, box, cx + dx, ly, cz + dz, p.air);
                         }
                     }
                 }
             }
-            // Stepped spire cap & gilded pinnacle (Y=33..36)
+            // Stepped spire cap & pinnacle (Y=33..36)
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
-                    setLocal(level, box, cx + dx, 33, cz + dz, (dx == 0 && dz == 0) ? p.lightAngelic : p.angelic);
+                    setLocal(level, box, cx + dx, 33, cz + dz, (dx == 0 && dz == 0) ? p.lockedLight : p.lockedAngelic);
                 }
             }
-            setLocal(level, box, cx, 34, cz, p.lightAngelic);
-            setLocal(level, box, cx, 35, cz, p.goldBlock);
-            setLocal(level, box, cx, 36, cz, p.angelicWall);
+            setLocal(level, box, cx, 34, cz, p.lockedLight);
+            setLocal(level, box, cx, 35, cz, p.lockedLight);
+            setLocal(level, box, cx, 36, cz, p.lockedAngelicWall);
         }
     }
 
@@ -726,7 +725,7 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         double cx = 15.5;
         double cz = 14.5;
 
-        // 1. Octagonal Lantern Drum (Y=27..32): fluted pillar ribs + luminous Quicksoil Glass clerestory
+        // 1. Octagonal Lantern Drum (Y=27..32): locked pillar ribs + locked luminous Quicksoil Glass clerestory
         for (int ly = 27; ly <= 32; ly++) {
             for (int lx = 7; lx <= 24; lx++) {
                 for (int lz = 6; lz <= 23; lz++) {
@@ -737,15 +736,15 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
                         setLocal(level, box, lx, ly, lz, p.air);
                     } else if (r <= 7.8) {
                         if (ly == 27 || ly == 32) {
-                            setLocal(level, box, lx, ly, lz, p.lightAngelic);
+                            setLocal(level, box, lx, ly, lz, p.lockedLight);
                         } else {
-                            // 8 radial ribs (cardinals + 45 deg diagonals) in PILLAR, glass windows between
+                            // 8 radial ribs (cardinals + 45 deg diagonals) in LOCKED_PILLAR, locked glass windows between
                             double angle = Math.atan2(dz, dx);
                             double sector = Math.abs(((angle / (Math.PI / 4.0)) - Math.round(angle / (Math.PI / 4.0))));
                             if (sector < 0.14) {
-                                setLocal(level, box, lx, ly, lz, ly == 31 ? p.pillarTop : p.pillar);
+                                setLocal(level, box, lx, ly, lz, ly == 31 ? p.lockedPillarTop : p.lockedPillar);
                             } else {
-                                setLocal(level, box, lx, ly, lz, p.quicksoilGlass);
+                                setLocal(level, box, lx, ly, lz, p.lockedQuicksoilGlass);
                             }
                         }
                     }
@@ -753,7 +752,7 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
             }
         }
 
-        // 2. Curved Ribbed Celestial Glass Dome (Y=33..38)
+        // 2. Curved Ribbed Celestial Glass Dome (Y=33..38) — 100% locked unbreakable!
         double[] domeRadii = {7.2, 6.4, 5.4, 4.3, 3.1, 1.9};
         for (int i = 0; i < domeRadii.length; i++) {
             int ly = 33 + i;
@@ -769,24 +768,24 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
                     } else if (r <= outerR) {
                         boolean cardinalRib = Math.abs(dx) <= 0.7 || Math.abs(dz) <= 0.7
                                 || Math.abs(Math.abs(dx) - Math.abs(dz)) <= 0.85;
-                        BlockState mat = (i == domeRadii.length - 1) ? p.lightAngelic
-                                : (cardinalRib ? p.angelic : p.quicksoilGlass);
+                        BlockState mat = (i == domeRadii.length - 1) ? p.lockedLight
+                                : (cardinalRib ? p.lockedAngelic : p.lockedQuicksoilGlass);
                         setLocal(level, box, lx, ly, lz, mat);
                     }
                 }
             }
         }
 
-        // 3. Crown Lantern Finial (Y=39..42)
+        // 3. Crown Lantern Finial (Y=39..42) — sealed with unbreakable locked masonry!
         for (int lx = 15; lx <= 16; lx++) {
             for (int lz = 14; lz <= 15; lz++) {
-                setLocal(level, box, lx, 39, lz, p.lightAngelic);
-                setLocal(level, box, lx, 40, lz, p.glowstone);
-                setLocal(level, box, lx, 41, lz, p.goldBlock);
+                setLocal(level, box, lx, 39, lz, p.lockedLight);
+                setLocal(level, box, lx, 40, lz, p.lockedLight);
+                setLocal(level, box, lx, 41, lz, p.lockedAngelic);
             }
         }
-        setLocal(level, box, 15, 42, 14, p.angelicWall);
-        setLocal(level, box, 16, 42, 15, p.angelicWall);
+        setLocal(level, box, 15, 42, 14, p.lockedAngelicWall);
+        setLocal(level, box, 16, 42, 15, p.lockedAngelicWall);
     }
 
     private void spawnBossAndGuards(WorldGenLevel level, BoundingBox box) {
@@ -845,38 +844,31 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
 
     private static final class Palette {
         final BlockState air = Blocks.AIR.defaultBlockState();
-        final BlockState angelic = AetherBlocks.ANGELIC_STONE.get().defaultBlockState();
-        final BlockState lightAngelic = AetherBlocks.LIGHT_ANGELIC_STONE.get().defaultBlockState();
         final BlockState lockedAngelic = AetherBlocks.LOCKED_ANGELIC_STONE.get().defaultBlockState();
         final BlockState lockedLight = AetherBlocks.LOCKED_LIGHT_ANGELIC_STONE.get().defaultBlockState();
-        final BlockState pillar = AetherBlocks.PILLAR.get().defaultBlockState();
-        final BlockState pillarTop = AetherBlocks.PILLAR_TOP.get().defaultBlockState()
+        final BlockState lockedPillar = ModRegistries.LOCKED_PILLAR.get().defaultBlockState();
+        final BlockState lockedPillarTop = ModRegistries.LOCKED_PILLAR_TOP.get().defaultBlockState()
                 .setValue(FacingPillarBlock.FACING, Direction.UP);
+        final BlockState lockedQuicksoilGlass = ModRegistries.LOCKED_QUICKSOIL_GLASS.get().defaultBlockState();
+        final BlockState lockedAngelicWall = ModRegistries.LOCKED_ANGELIC_WALL.get().defaultBlockState();
+        final BlockState lockedAngelicSlab = ModRegistries.LOCKED_ANGELIC_SLAB.get().defaultBlockState()
+                .setValue(SlabBlock.TYPE, SlabType.BOTTOM);
         final BlockState holystone = AetherBlocks.HOLYSTONE.get().defaultBlockState();
         final BlockState holystoneBricks = AetherBlocks.HOLYSTONE_BRICKS.get().defaultBlockState();
-        final BlockState quicksoilGlass = AetherBlocks.QUICKSOIL_GLASS.get().defaultBlockState();
-        final BlockState angelicWall = AetherBlocks.ANGELIC_WALL.get().defaultBlockState();
-        final BlockState slabBottom = AetherBlocks.ANGELIC_SLAB.get().defaultBlockState()
-                .setValue(SlabBlock.TYPE, SlabType.BOTTOM);
-        final BlockState goldBlock = Blocks.GOLD_BLOCK.defaultBlockState();
-        final BlockState glowstone = Blocks.GLOWSTONE.defaultBlockState();
-        final BlockState blueTerracotta = Blocks.BLUE_TERRACOTTA.defaultBlockState();
         final BlockState bossDoor = DungeonBuildHelper.invisibleDoorway(
                 AetherBlocks.BOSS_DOORWAY_ANGELIC_STONE.get().defaultBlockState());
         final BlockState treasureDoor = DungeonBuildHelper.sealedDoorway(
                 AetherBlocks.TREASURE_DOORWAY_ANGELIC_STONE.get().defaultBlockState());
-        final BlockState stairsNorth;
-        final BlockState stairsSouth;
-        final BlockState stairsEast;
-        final BlockState stairsWest;
+        final BlockState lockedStairsNorth;
+        final BlockState lockedStairsEast;
+        final BlockState lockedStairsWest;
 
         Palette(Rotation rotation) {
-            BlockState baseStairs = AetherBlocks.ANGELIC_STAIRS.get().defaultBlockState()
+            BlockState baseStairs = ModRegistries.LOCKED_ANGELIC_STAIRS.get().defaultBlockState()
                     .setValue(StairBlock.HALF, Half.BOTTOM);
-            this.stairsNorth = baseStairs.setValue(StairBlock.FACING, Direction.NORTH).rotate(rotation);
-            this.stairsSouth = baseStairs.setValue(StairBlock.FACING, Direction.SOUTH).rotate(rotation);
-            this.stairsEast = baseStairs.setValue(StairBlock.FACING, Direction.EAST).rotate(rotation);
-            this.stairsWest = baseStairs.setValue(StairBlock.FACING, Direction.WEST).rotate(rotation);
+            this.lockedStairsNorth = baseStairs.setValue(StairBlock.FACING, Direction.NORTH).rotate(rotation);
+            this.lockedStairsEast = baseStairs.setValue(StairBlock.FACING, Direction.EAST).rotate(rotation);
+            this.lockedStairsWest = baseStairs.setValue(StairBlock.FACING, Direction.WEST).rotate(rotation);
         }
     }
 }
