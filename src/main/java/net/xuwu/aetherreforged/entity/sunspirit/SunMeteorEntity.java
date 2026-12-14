@@ -1,6 +1,7 @@
 package net.xuwu.aetherreforged.entity.sunspirit;
 
 import net.xuwu.aetherreforged.combat.BossTargets;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -67,12 +68,21 @@ public class SunMeteorEntity extends Entity {
                         this.position(), this.position(), 6.5F, IMPACT_TICK, 0xEEFF7A1A);
                 this.playSound(SoundEvents.BLAZE_AMBIENT, 1.8F, 0.55F);
             }
+            if (age > 0 && age < IMPACT_TICK && age % 2 == 0) {
+                float t = Math.min(1.0F, age / (float) IMPACT_TICK);
+                double meteorY = this.getY() + Math.max(0.5, 14.0 * (1.0 - t * t));
+                sl.sendParticles(ParticleTypes.FLAME, this.getX(), meteorY, this.getZ(), 8, 0.6, 0.6, 0.6, 0.06);
+                sl.sendParticles(ParticleTypes.LAVA, this.getX(), meteorY, this.getZ(), 2, 0.4, 0.4, 0.4, 0.02);
+            }
             if (age == IMPACT_TICK) {
                 this.playSound(SoundEvents.GENERIC_EXPLODE, 2.4F, 0.65F);
                 ModNetworking.broadcastCameraShake(sl, this.position(), 1.55F, 24);
                 ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_WAVE,
                         this.position(), new Vec3(5.5, 0, 0), 15.5F, 16, 0xEEFF6B1A);
                 ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_BITS, position(), position(), 3.5F, 10, 0xEEFF8A1C);
+                sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY() + 1.0, this.getZ(), 1, 0.0, 0.0, 0.0, 0.0);
+                sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY() + 0.8, this.getZ(), 48, 2.4, 1.2, 2.4, 0.14);
+                sl.sendParticles(ParticleTypes.LAVA, this.getX(), this.getY() + 0.6, this.getZ(), 18, 2.0, 0.8, 2.0, 0.08);
                 for (LivingEntity p : getNearbyVictims(sl, 6.0)) {
                     hitWave1.add(p.getId());
                     p.hurt(this.owner != null ? this.damageSources().mobAttack(this.owner) : this.damageSources().inFire(), this.damage);

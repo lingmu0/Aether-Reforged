@@ -163,14 +163,38 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     private static final BossAction ACTION_HONOR_COUNTER = new BossAction(
             "honor_counter", "honor_counter", 3, 10, 10, 0, 0.0, 8.0, 1, false, 0);
 
-    private static final Map<Block, Function<BlockState, BlockState>> DUNGEON_BLOCK_CONVERSIONS = Map.ofEntries(
-            Map.entry(AetherBlocks.LOCKED_ANGELIC_STONE.get(), s -> AetherBlocks.ANGELIC_STONE.get().defaultBlockState()),
-            Map.entry(AetherBlocks.LOCKED_LIGHT_ANGELIC_STONE.get(), s -> AetherBlocks.LIGHT_ANGELIC_STONE.get().defaultBlockState()),
-            Map.entry(AetherBlocks.BOSS_DOORWAY_ANGELIC_STONE.get(), s -> Blocks.AIR.defaultBlockState()),
-            Map.entry(AetherBlocks.BOSS_DOORWAY_LIGHT_ANGELIC_STONE.get(), s -> Blocks.AIR.defaultBlockState()),
-            Map.entry(AetherBlocks.TREASURE_DOORWAY_ANGELIC_STONE.get(), s -> Blocks.AIR.defaultBlockState()),
-            Map.entry(AetherBlocks.TREASURE_DOORWAY_LIGHT_ANGELIC_STONE.get(), s -> Blocks.AIR.defaultBlockState())
-    );
+    private static Map<Block, Function<BlockState, BlockState>> dungeonBlockConversions;
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static BlockState copyBlockProperties(BlockState source, BlockState target) {
+        BlockState result = target;
+        for (net.minecraft.world.level.block.state.properties.Property prop : source.getProperties()) {
+            if (result.hasProperty(prop)) {
+                result = result.setValue(prop, source.getValue(prop));
+            }
+        }
+        return result;
+    }
+
+    private static Map<Block, Function<BlockState, BlockState>> getDungeonBlockConversions() {
+        if (dungeonBlockConversions == null) {
+            dungeonBlockConversions = Map.ofEntries(
+                    Map.entry(AetherBlocks.LOCKED_ANGELIC_STONE.get(), s -> AetherBlocks.ANGELIC_STONE.get().defaultBlockState()),
+                    Map.entry(AetherBlocks.LOCKED_LIGHT_ANGELIC_STONE.get(), s -> AetherBlocks.LIGHT_ANGELIC_STONE.get().defaultBlockState()),
+                    Map.entry(ModRegistries.LOCKED_QUICKSOIL_GLASS.get(), s -> AetherBlocks.QUICKSOIL_GLASS.get().defaultBlockState()),
+                    Map.entry(ModRegistries.LOCKED_PILLAR.get(), s -> copyBlockProperties(s, AetherBlocks.PILLAR.get().defaultBlockState())),
+                    Map.entry(ModRegistries.LOCKED_PILLAR_TOP.get(), s -> copyBlockProperties(s, AetherBlocks.PILLAR_TOP.get().defaultBlockState())),
+                    Map.entry(ModRegistries.LOCKED_ANGELIC_STAIRS.get(), s -> copyBlockProperties(s, AetherBlocks.ANGELIC_STAIRS.get().defaultBlockState())),
+                    Map.entry(ModRegistries.LOCKED_ANGELIC_SLAB.get(), s -> copyBlockProperties(s, AetherBlocks.ANGELIC_SLAB.get().defaultBlockState())),
+                    Map.entry(ModRegistries.LOCKED_ANGELIC_WALL.get(), s -> copyBlockProperties(s, AetherBlocks.ANGELIC_WALL.get().defaultBlockState())),
+                    Map.entry(AetherBlocks.BOSS_DOORWAY_ANGELIC_STONE.get(), s -> Blocks.AIR.defaultBlockState()),
+                    Map.entry(AetherBlocks.BOSS_DOORWAY_LIGHT_ANGELIC_STONE.get(), s -> Blocks.AIR.defaultBlockState()),
+                    Map.entry(AetherBlocks.TREASURE_DOORWAY_ANGELIC_STONE.get(), s -> Blocks.AIR.defaultBlockState()),
+                    Map.entry(AetherBlocks.TREASURE_DOORWAY_LIGHT_ANGELIC_STONE.get(), s -> Blocks.AIR.defaultBlockState())
+            );
+        }
+        return dungeonBlockConversions;
+    }
 
     public record Afterimage(double x, double y, double z, float yBodyRot, int age, int maxAge) {
         public Afterimage aged() {
@@ -529,6 +553,38 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     protected void onDropBossRewards(DamageSource source) {
         this.spawnAtLocation(new ItemStack(AetherItems.SILVER_DUNGEON_KEY.get()));
         this.spawnAtLocation(new ItemStack(ModRegistries.VALKYRIE_PLUME.get(), 1 + this.random.nextInt(2)));
+        unlockExpandedBasilicaShell();
+    }
+
+    /**
+     * Unlocks the extended Basilica peristyle, cathedral roof, and celestial cupola above roomBounds()
+     * so all locked glass and stone become mineable once the Valkyrie Queen is defeated.
+     */
+    private void unlockExpandedBasilicaShell() {
+        if (!(this.level() instanceof ServerLevel sl) || this.getDungeon() == null) {
+            return;
+        }
+        AABB bounds = this.getDungeon().roomBounds();
+        int minX = Mth.floor(bounds.minX) - 5;
+        int maxX = Mth.ceil(bounds.maxX) + 5;
+        int minY = Math.max(sl.getMinBuildHeight(), Mth.floor(bounds.minY));
+        int maxY = Math.min(sl.getMaxBuildHeight() - 1, Mth.ceil(bounds.maxY) + 18);
+        int minZ = Mth.floor(bounds.minZ) - 5;
+        int maxZ = Mth.ceil(bounds.maxZ) + 5;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int y = minY; y <= maxY; y++) {
+            for (int x = minX; x <= maxX; x++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    cursor.set(x, y, z);
+                    if (!sl.hasChunkAt(cursor)) continue;
+                    BlockState state = sl.getBlockState(cursor);
+                    BlockState converted = convertBlock(state);
+                    if (converted != null && !converted.equals(state)) {
+                        sl.setBlock(cursor, converted, Block.UPDATE_CLIENTS);
+                    }
+                }
+            }
+        }
     }
 
     public void configureThrone(Vec3 seat, float yaw, AABB bounds, Vec3 arenaCenter) {
@@ -2292,7 +2348,13 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
             if (!state.is(AetherBlocks.LOCKED_ANGELIC_STONE.get())
                     && !state.is(AetherBlocks.LOCKED_LIGHT_ANGELIC_STONE.get())
                     && !state.is(AetherBlocks.TRAPPED_ANGELIC_STONE.get())
-                    && !state.is(AetherBlocks.TRAPPED_LIGHT_ANGELIC_STONE.get())) return false;
+                    && !state.is(AetherBlocks.TRAPPED_LIGHT_ANGELIC_STONE.get())
+                    && !state.is(ModRegistries.LOCKED_QUICKSOIL_GLASS.get())
+                    && !state.is(ModRegistries.LOCKED_PILLAR.get())
+                    && !state.is(ModRegistries.LOCKED_PILLAR_TOP.get())
+                    && !state.is(ModRegistries.LOCKED_ANGELIC_STAIRS.get())
+                    && !state.is(ModRegistries.LOCKED_ANGELIC_SLAB.get())
+                    && !state.is(ModRegistries.LOCKED_ANGELIC_WALL.get())) return false;
         }
         if (!level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS)) return false;
         if (roofRecorder != null) roofRecorder.remember(pos, state);
@@ -2573,7 +2635,7 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
 
     @Override
     public BlockState convertBlock(BlockState state) {
-        Function<BlockState, BlockState> fn = DUNGEON_BLOCK_CONVERSIONS.get(state.getBlock());
+        Function<BlockState, BlockState> fn = getDungeonBlockConversions().get(state.getBlock());
         return fn != null ? fn.apply(state) : null;
     }
 

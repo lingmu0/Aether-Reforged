@@ -90,9 +90,18 @@ public final class ArenaProtectionEvents {
                 if (boss.isBossFight() && boss.isPositionInArena(pos)) {
                     return true;
                 }
+                // Prevent players from mining/blasting directly into Bronze, Gold, or Silver boss rooms (and Silver cupola roof) before defeating the boss!
                 if ((boss instanceof RemasteredSliderEntity || boss instanceof RemasteredSunSpiritEntity)
                         && boss.getDungeon() != null && boss.isPositionInArena(pos)) {
                     return true;
+                }
+                if (boss instanceof RemasteredValkyrieQueenEntity && boss.getDungeon() != null) {
+                    AABB b = boss.getDungeon().roomBounds();
+                    if (pos.getX() + 0.5 >= b.minX - 4.0 && pos.getX() + 0.5 <= b.maxX + 4.0
+                            && pos.getZ() + 0.5 >= b.minZ - 4.0 && pos.getZ() + 0.5 <= b.maxZ + 4.0
+                            && pos.getY() + 0.5 >= b.minY && pos.getY() + 0.5 <= b.maxY + 18.0) {
+                        return true;
+                    }
                 }
             }
             return false;

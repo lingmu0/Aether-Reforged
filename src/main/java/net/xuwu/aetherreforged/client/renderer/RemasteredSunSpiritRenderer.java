@@ -36,6 +36,11 @@ public class RemasteredSunSpiritRenderer extends GeoEntityRenderer<RemasteredSun
         if (offset.lengthSqr() > 0) {
             Vec3 start = new Vec3(0, RemasteredSunSpiritEntity.BEAM_HEIGHT, 0);
             boolean active = entity.getActiveActionStage() == BossAction.ActionStage.ACTIVE;
+            float coreW = active ? 0.58F : 0.30F;
+            VoxelLight.drawBox(light, poseStack.last().pose(),
+                    -coreW, (float) RemasteredSunSpiritEntity.BEAM_HEIGHT - coreW, -coreW,
+                    coreW, (float) RemasteredSunSpiritEntity.BEAM_HEIGHT + coreW, coreW,
+                    1.0F, 0.94F, 0.62F, active ? 0.96F : 0.72F);
             SolarVoxelFx.ray(light, poseStack.last().pose(), start, start.add(offset),
                     active ? .52F : .18F, 1, .82F, .26F, active ? .94F : .60F);
         }

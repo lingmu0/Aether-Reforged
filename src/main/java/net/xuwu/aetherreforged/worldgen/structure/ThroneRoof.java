@@ -27,6 +27,9 @@ public final class ThroneRoof extends SavedData {
             "trapped_angelic_stone", "trapped_light_angelic_stone",
             "angelic_stairs", "angelic_slab", "angelic_wall",
             "quicksoil_glass", "quicksoil_glass_pane");
+    private static final Set<String> REFORGED_MATERIALS = Set.of(
+            "locked_quicksoil_glass", "locked_pillar", "locked_pillar_top",
+            "locked_angelic_stairs", "locked_angelic_slab", "locked_angelic_wall");
     private static final Set<String> VANILLA_MATERIALS = Set.of("gold_block", "glowstone");
     private final Map<Long, Map<BlockState, LongOpenHashSet>> rooms = new HashMap<>();
 
@@ -68,6 +71,7 @@ public final class ThroneRoof extends SavedData {
                     || pos.getZ() < room.minZ || pos.getZ() >= room.maxZ) return;
             var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
             boolean allowed = (id.getNamespace().equals("aether") && AETHER_MATERIALS.contains(id.getPath()))
+                    || (id.getNamespace().equals("aether_reforged") && REFORGED_MATERIALS.contains(id.getPath()))
                     || (id.getNamespace().equals("minecraft") && VANILLA_MATERIALS.contains(id.getPath()));
             if (!allowed) return;
             if (this.data == null) {

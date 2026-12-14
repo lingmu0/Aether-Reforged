@@ -299,28 +299,28 @@ public final class SilverAcropolisFacadePiece extends StructurePiece {
 
     private static final class Palette {
         final BlockState air = Blocks.AIR.defaultBlockState();
-        final BlockState angelic = AetherBlocks.ANGELIC_STONE.get().defaultBlockState();
-        final BlockState lightAngelic = AetherBlocks.LIGHT_ANGELIC_STONE.get().defaultBlockState();
-        final BlockState pillar = AetherBlocks.PILLAR.get().defaultBlockState();
-        final BlockState pillarTop = AetherBlocks.PILLAR_TOP.get().defaultBlockState()
+        final BlockState angelic = AetherBlocks.LOCKED_ANGELIC_STONE.get().defaultBlockState();
+        final BlockState lightAngelic = AetherBlocks.LOCKED_LIGHT_ANGELIC_STONE.get().defaultBlockState();
+        final BlockState pillar = ModRegistries.LOCKED_PILLAR.get().defaultBlockState();
+        final BlockState pillarTop = ModRegistries.LOCKED_PILLAR_TOP.get().defaultBlockState()
                 .setValue(FacingPillarBlock.FACING, Direction.UP);
         final BlockState holystone = AetherBlocks.HOLYSTONE.get().defaultBlockState();
         final BlockState holystoneBricks = AetherBlocks.HOLYSTONE_BRICKS.get().defaultBlockState();
-        final BlockState angelicWall = AetherBlocks.ANGELIC_WALL.get().defaultBlockState();
-        final BlockState slabBottom = AetherBlocks.ANGELIC_SLAB.get().defaultBlockState()
+        final BlockState angelicWall = ModRegistries.LOCKED_ANGELIC_WALL.get().defaultBlockState();
+        final BlockState slabBottom = ModRegistries.LOCKED_ANGELIC_SLAB.get().defaultBlockState()
                 .setValue(SlabBlock.TYPE, SlabType.BOTTOM);
-        final BlockState slabTop = AetherBlocks.ANGELIC_SLAB.get().defaultBlockState()
+        final BlockState slabTop = ModRegistries.LOCKED_ANGELIC_SLAB.get().defaultBlockState()
                 .setValue(SlabBlock.TYPE, SlabType.TOP);
         final BlockState coldAercloud = AetherBlocks.COLD_AERCLOUD.get().defaultBlockState();
         final BlockState blueAercloud = AetherBlocks.BLUE_AERCLOUD.get().defaultBlockState();
-        final BlockState goldBlock = Blocks.GOLD_BLOCK.defaultBlockState();
-        final BlockState glowstone = Blocks.GLOWSTONE.defaultBlockState();
+        final BlockState goldBlock = AetherBlocks.LOCKED_LIGHT_ANGELIC_STONE.get().defaultBlockState();
+        final BlockState glowstone = AetherBlocks.LOCKED_LIGHT_ANGELIC_STONE.get().defaultBlockState();
         final BlockState stairsNorth;
         final BlockState stairsEast;
         final BlockState stairsWest;
 
         Palette(Rotation rotation) {
-            BlockState baseStairs = AetherBlocks.ANGELIC_STAIRS.get().defaultBlockState()
+            BlockState baseStairs = ModRegistries.LOCKED_ANGELIC_STAIRS.get().defaultBlockState()
                     .setValue(StairBlock.HALF, Half.BOTTOM);
             this.stairsNorth = baseStairs.setValue(StairBlock.FACING, Direction.NORTH).rotate(rotation);
             this.stairsEast = baseStairs.setValue(StairBlock.FACING, Direction.EAST).rotate(rotation);
