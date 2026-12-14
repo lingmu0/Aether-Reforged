@@ -1,0 +1,31 @@
+{
+  "name": "Tools & Dungeon Weapons",
+  "icon": "aether:valkyrie_lance",
+  "category": "aether_reforged:equipment",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Aether Tool & Sword Tiers",
+      "text": "$(li)$(l)Skyroot$(): $(#55AA55)Doubles drops$() from native Aether blocks and mobs.$(li)$(l)Holystone$(): Chance to drop Ambrosium Shards on mining (2%) or hitting mobs (4%).$(li)$(l)Zanite$(): Higher damage and mining speed as durability lowers.$(li)$(l)Gravitite$(): Sword launches enemies skyward; tools right-click blocks to levitate them.$(li)$(l)Valkyrie$(): Grants $(#D49A2A)+3.5 blocks$() attack and block interaction reach."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:vampire_blade",
+      "title": "Dungeon Melee Relics (I)",
+      "text": "$(li)$(l)Holy Sword$(): +8.25 bonus sacred damage to Undead.$(li)$(l)Flaming Sword$(): Ignites targets on hit.$(li)$(l)Lightning Sword$(): Calls down lightning on struck enemies.$(li)$(l)Vampire Blade$(): Heals the wielder 1 HP on hitting living mobs."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:hammer_of_kingbdogz",
+      "title": "Dungeon Melee Relics (II)",
+      "text": "$(li)$(l)Pig Slayer$(): +16 bonus damage to pig-family mobs (Pigs, Piglins, Hoglins, Phygs) with bonus pork drops.$(li)$(l)Hammer of Kingbdogz$(): Right-click launches a heavy-knockback shockwave projectile.$(li)$(l)Candy Cane Sword$(): Chance to drop edible Candy Canes on hit."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:cloud_staff",
+      "title": "Ranged & Staff Relics",
+      "text": "$(li)$(l)Phoenix Bow$(): Fires flaming arrows automatically.$(li)$(l)Lightning Knife$(): Thrown dagger that triggers lightning on impact.$(li)$(l)Cloud Staff$(): Right-click summons two Cloud Minions; left-click commands them to fire snowballs.$(li)$(l)Dart Shooters$(): Rapid-fire Golden, Poison, or Enchanted Darts."
+    }
+  ]
+}

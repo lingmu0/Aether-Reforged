@@ -4,12 +4,21 @@
   "package": "net.xuwu.aetherreforged.mixin.common",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "HitIndicatorShotMixin",
+    "HitIndicatorAttackMixin",
     "PlayerPickaxeMixin",
     "PlayerChunkSenderMixin",
     "SunAltarBlockMixin",
     "SunAltarPacketMixin",
     "AetherCombatEquipmentMixin",
-    "AetherToolEfficiencyMixin"
+    "AetherToolEfficiencyMixin",
+    "AetherEquipmentUtilMixin",
+    "AetherPhoenixArmorMixin",
+    "AetherMixinHooksCuriosMixin",
+    "AccessoriesBreakStackMixin",
+    "AccessoriesSlotReferenceMixin",
+    "AccessoriesEventHandlerMixin",
+    "LoreBookItemMixin"
   ],
   "injectors": {
     "defaultRequire": 1

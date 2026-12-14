@@ -1,6 +1,8 @@
 package net.xuwu.aetherreforged.item;
 
+import com.aetherteam.aether.block.AetherBlocks;
 import com.aetherteam.aether.entity.monster.dungeon.FireMinion;
+import com.aetherteam.aether.world.structurepiece.silverdungeon.SilverTemplePiece;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -23,6 +25,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition;
@@ -39,6 +42,7 @@ import net.xuwu.aetherreforged.entity.sunspirit.SunConstructEntity;
 import net.xuwu.aetherreforged.entity.sunspirit.SunFrostOrbEntity;
 import net.xuwu.aetherreforged.entity.sunspirit.SunMeteorEntity;
 import net.xuwu.aetherreforged.entity.sunspirit.SunSolarFireballEntity;
+import net.xuwu.aetherreforged.entity.valkyrie.RemasteredValkyrieQueenEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieBoomerangLanceEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieFeatherBladeEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieGuardEntity;
@@ -47,7 +51,9 @@ import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieSeraphCloneEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieThunderOrbEntity;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumManager;
 import net.xuwu.aetherreforged.worldgen.structure.BronzeSanctumStructure;
+import net.xuwu.aetherreforged.worldgen.structure.DungeonBuildHelper;
 import net.xuwu.aetherreforged.worldgen.structure.SilverAcropolisStructure;
+import net.xuwu.aetherreforged.worldgen.structure.SilverGrandThroneHallPiece;
 import net.xuwu.aetherreforged.worldgen.structure.SilverThroneRoomPiece;
 import net.xuwu.aetherreforged.worldgen.structure.ThroneRoof;
 import net.xuwu.aetherreforged.worldgen.structure.SolarCitadelStructure;
@@ -80,16 +86,22 @@ public final class RematchTokenItem extends Item {
         ItemStack stack = player.getItemInHand(hand);
         if (!(world instanceof ServerLevel level)) return InteractionResultHolder.success(stack);
         StructurePiece nearest = null;
-        double best = 36 * 36;
+        StructureStart matchedStart = null;
+        double best = 48 * 48;
         var structures = level.structureManager();
         for (var start : structures.startsForStructure(player.chunkPosition(), s ->
                 s instanceof BronzeSanctumStructure || s instanceof SilverAcropolisStructure || s instanceof SolarCitadelStructure)) {
             for (var piece : start.getPieces()) {
-                if (!(piece instanceof BronzeSanctumStructure.Piece || piece instanceof SilverThroneRoomPiece
-                        || piece instanceof SolarCitadelStructure.Piece)) continue;
-                double d = player.distanceToSqr(AABB.of(piece.getBoundingBox()).getCenter());
-                if (d <= best && AABB.of(piece.getBoundingBox()).inflate(4).contains(player.position())) {
+                if (!(piece instanceof BronzeSanctumStructure.Piece || piece instanceof SilverGrandThroneHallPiece
+                        || piece instanceof SilverThroneRoomPiece || piece instanceof SolarCitadelStructure.Piece)) continue;
+                BoundingBox matchBox = piece instanceof SilverGrandThroneHallPiece grand
+                        ? grand.arenaBoundingBox()
+                        : (piece instanceof SolarCitadelStructure.Piece gold ? gold.rematchBox() : piece.getBoundingBox());
+                AABB matchArea = AABB.of(matchBox);
+                double d = player.distanceToSqr(matchArea.getCenter());
+                if (d <= best && matchArea.inflate(4).contains(player.position())) {
                     nearest = piece;
+                    matchedStart = start;
                     best = d;
                 }
             }
@@ -97,8 +109,9 @@ public final class RematchTokenItem extends Item {
         if (nearest == null) return fail(player, stack, "no_arena");
         BoundingBox box = nearest.getBoundingBox();
         if (nearest instanceof SolarCitadelStructure.Piece gold) {
-            BlockPos center = gold.pitCenter().offset(0, 1, -22);
-            box = BoundingBox.fromCorners(center.offset(-16, -8, -16), center.offset(16, 20, 26));
+            box = gold.rematchBox();
+        } else if (nearest instanceof SilverGrandThroneHallPiece grand) {
+            box = grand.arenaBoundingBox();
         }
         AABB room = AABB.of(box);
         List<LevelChunk> chunks = new ArrayList<>();
@@ -117,14 +130,52 @@ public final class RematchTokenItem extends Item {
         if (nearest instanceof SolarCitadelStructure.Piece gold && !SolarSanctumManager.resetForRematch(level, gold.pitCenter()))
             return fail(player, stack, "wait_arena");
 
+        // Capture legacy Silver throne room's 2x2 boss doorway before replaying throne_room.nbt so the entrance stays open!
+        List<BlockPos> legacySilverDoorway = (nearest instanceof SilverThroneRoomPiece && matchedStart != null)
+                ? findLegacySilverDoorway(level, matchedStart, box)
+                : List.of();
+
         // Discard bypasses death rewards, advancements and scripted death sequences.
+        // A pursuing queen can be outside the area scan but still owns the room's spawn UUID.
+        if (nearest instanceof SilverGrandThroneHallPiece grand) {
+            if (level.getEntity(grand.queenId(level)) instanceof RemasteredValkyrieQueenEntity queen) {
+                queen.setBossFight(false);
+                queen.discard();
+            }
+            for (int slot = 0; slot < ValkyrieGuardEntity.ARENA_GUARD_COUNT; slot++) {
+                Entity guard = level.getEntity(grand.guardId(level, slot));
+                if (guard != null) {
+                    guard.discard();
+                }
+            }
+        } else if (nearest instanceof SilverThroneRoomPiece silver
+                && level.getEntity(silver.queenId(level)) instanceof RemasteredValkyrieQueenEntity queen) {
+            queen.setBossFight(false);
+            queen.discard();
+        }
         clearEncounter(level, room, inside);
         for (LevelChunk chunk : chunks) clearStorage(level, chunk, inside);
         nearest.postProcess(level, structures, level.getChunkSource().getGenerator(), RandomSource.create(level.random.nextLong()),
                 box, new ChunkPos(box.getCenter()), box.getCenter());
-        if (level.getEntitiesOfClass(RemasteredBossEntity.class, room).isEmpty())
+        if (!legacySilverDoorway.isEmpty()) {
+            var openAngelicDoor = DungeonBuildHelper.invisibleDoorway(
+                    AetherBlocks.BOSS_DOORWAY_ANGELIC_STONE.get().defaultBlockState());
+            for (BlockPos doorPos : legacySilverDoorway) {
+                level.setBlock(doorPos, openAngelicDoor, Block.UPDATE_ALL);
+            }
+        }
+        List<RemasteredBossEntity> respawnedBosses = level.getEntitiesOfClass(RemasteredBossEntity.class, room);
+        if (respawnedBosses.isEmpty())
             return fail(player, stack, "wait_arena");
-        if (nearest instanceof SilverThroneRoomPiece) ThroneRoof.restore(level, room);
+        // Guarantee entrance doorway stays OPEN (invisible & passable) after Rematch reset; it only seals when combat starts!
+        for (RemasteredBossEntity<?> boss : respawnedBosses) {
+            if (boss.getDungeon() != null) {
+                boss.openRoom();
+            }
+        }
+        if (nearest instanceof SilverGrandThroneHallPiece || nearest instanceof SilverThroneRoomPiece) {
+            ThroneRoof.restore(level, room);
+        }
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, room)) {
             if (p.isSpectator() || !inside.test(p.blockPosition())) continue;
             boolean relocate = level.getBlockCollisions(p, p.getBoundingBox()).iterator().hasNext();
@@ -136,6 +187,9 @@ public final class RematchTokenItem extends Item {
             } else if (nearest instanceof BronzeSanctumStructure.Piece bronze) {
                 relocate |= bronze.inVault(p.blockPosition());
                 safe = bronze.rematchLanding();
+            } else if (nearest instanceof SilverGrandThroneHallPiece grand) {
+                safe = grand.rematchLanding();
+                relocate |= grand.isInsideTreasureVault(p.blockPosition()) || p.getY() < safe.getY() - 1;
             } else {
                 safe = ((SilverThroneRoomPiece) nearest).rematchLanding();
                 relocate |= p.getY() < safe.getY() - 1;
@@ -178,6 +232,45 @@ public final class RematchTokenItem extends Item {
             level.setBlock(pos, Blocks.AIR.defaultBlockState(),
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
         }
+    }
+
+    private static List<BlockPos> findLegacySilverDoorway(ServerLevel level, StructureStart start, BoundingBox roomBox) {
+        List<BlockPos> found = new ArrayList<>();
+        for (StructurePiece sibling : start.getPieces()) {
+            if (sibling instanceof SilverTemplePiece) {
+                BoundingBox bb = sibling.getBoundingBox();
+                if (bb.intersects(roomBox) && bb.getYSpan() == 2 && bb.getXSpan() * bb.getZSpan() == 2
+                        && bb.minY() == roomBox.minY() + 2) {
+                    for (int x = bb.minX(); x <= bb.maxX(); x++) {
+                        for (int y = bb.minY(); y <= bb.maxY(); y++) {
+                            for (int z = bb.minZ(); z <= bb.maxZ(); z++) {
+                                found.add(new BlockPos(x, y, z));
+                            }
+                        }
+                    }
+                    return found;
+                }
+            }
+        }
+        // Fallback: preserve any open/doorway 2-tall portal along the perimeter wall at door height
+        int y0 = roomBox.minY() + 2;
+        int y1 = roomBox.minY() + 3;
+        for (int x = roomBox.minX(); x <= roomBox.maxX(); x++) {
+            for (int z = roomBox.minZ(); z <= roomBox.maxZ(); z++) {
+                boolean onWall = (x == roomBox.minX() || x == roomBox.maxX() || z == roomBox.minZ() || z == roomBox.maxZ());
+                if (!onWall) continue;
+                for (int y = y0; y <= y1; y++) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    var st = level.getBlockState(p);
+                    if (st.isAir()
+                            || st.is(AetherBlocks.BOSS_DOORWAY_ANGELIC_STONE.get())
+                            || st.is(AetherBlocks.BOSS_DOORWAY_LIGHT_ANGELIC_STONE.get())) {
+                        found.add(p);
+                    }
+                }
+            }
+        }
+        return found;
     }
 
     private static InteractionResultHolder<ItemStack> fail(Player player, ItemStack stack, String reason) {

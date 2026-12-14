@@ -49,6 +49,9 @@ public final class ClientEvents {
 
     public static void init(IEventBus modBus) {
         modBus.addListener(ClientEvents::registerRenderers);
+        modBus.addListener(net.xuwu.aetherreforged.client.compat.AetherCurioRenderers::onClientSetup);
+        modBus.addListener(SolarPortalRenderer::registerShader);
+        modBus.addListener(ValkyrieVfxRenderer::registerBladeShader);
         modBus.addListener(SliderModels::registerAdditionalModels);
         modBus.addListener(SunModels::registerAdditionalModels);
         modBus.addListener(ClientEvents::registerReloadListeners);
@@ -68,6 +71,8 @@ public final class ClientEvents {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, SolarPortalRenderer::onFramePost);
         NeoForge.EVENT_BUS.addListener(TelegraphRenderer::onCameraAngles);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, ReforgedBossHud::onRenderBossBar);
+        NeoForge.EVENT_BUS.addListener(net.xuwu.aetherreforged.client.compat.AetherCurioRenderers::onRenderArm);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, net.xuwu.aetherreforged.client.compat.AetherTooltipHandler::onItemTooltip);
         NeoForge.EVENT_BUS.addListener(ClientEvents::onLoggingOut);
     }
 
@@ -97,7 +102,7 @@ public final class ClientEvents {
         event.registerEntityRenderer(ModRegistries.SUN_SOLAR_FIREBALL.get(), ctx -> new SunCrystalRenderer<>(ctx, false));
         event.registerEntityRenderer(ModRegistries.SUN_METEOR.get(), ReforgedProjectileRenderers.SunMeteorRenderer::new);
         event.registerEntityRenderer(ModRegistries.FROST_SUNDIAL_CRYSTAL.get(),
-                ctx -> new ReforgedProjectileRenderers.GlowingOrbRenderer<>(ctx, 0.50F, 0.40F, 0.85F, 1.0F, 0.58F, 0.93F, 1.0F));
+                net.minecraft.client.renderer.entity.NoopRenderer::new);
     }
 
     private static void onEntityJoin(EntityJoinLevelEvent event) {

@@ -1,0 +1,38 @@
+{
+  "name": "Aether Accessory Effects",
+  "icon": "aether:regeneration_stone",
+  "category": "aether_reforged:accessories",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:regeneration_stone",
+      "title": "Regen Stone / Bubble / Feather",
+      "text": "$(li)$(l)Regeneration Stone$(): Restores 1 HP (half a heart) every 2.5 seconds (50 ticks).$(li)$(l)Iron Bubble$(): Continuously refills air underwater for infinite breathing.$(li)$(l)Golden Feather$(): Grants slow falling, negates fall damage (sneak to drop normally), and lets you walk on Powder Snow."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:shield_of_repulsion",
+      "title": "Shield of Repulsion",
+      "text": "Equips in Body or Charm slots.$(br2)While $(l)standing still$(), projects a deflection barrier that bounces incoming arrows and projectiles back (consuming 1 durability per hit). Deactivates while moving."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:ice_ring",
+      "title": "Ice & Zanite Accessories",
+      "text": "$(li)$(l)Ice Ring / Pendant$(): Freezes nearby water into ice and lava into obsidian underfoot, and negates magma block damage.$(li)$(l)Zanite Ring / Pendant$(): Boosts mining speed as durability drops (~+15% full, up to >+150% low). Two Zanite Rings stack."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:agility_cape",
+      "title": "Capes & Invisibility Cloak",
+      "text": "$(li)$(l)Agility Cape$(): +0.5 step height to walk straight up 1-block ledges (paused while sneaking).$(li)$(l)Valkyrie Cape$(): Slow falling + Powder Snow walking.$(li)$(l)Invisibility Cloak$(): Complete invisibility and reduced mob detection (toggleable via keybind).$(li)$(l)Swet Cape$(): Pacifies Swets and allows riding them."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:golden_gloves",
+      "title": "Gloves & Golden Accessories",
+      "text": "$(li)$(l)Gloves$(): Add melee damage in the Hands slot and complete 5-piece Aether armor sets; Zanite Gloves scale up as durability falls.$(li)$(l)Golden Gloves / Ring / Pendant$(): Keep Nether Piglins neutral."
+    }
+  ]
+}

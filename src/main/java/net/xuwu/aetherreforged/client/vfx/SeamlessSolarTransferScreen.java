@@ -26,7 +26,11 @@ public final class SeamlessSolarTransferScreen extends Screen {
 
     public static void onScreenOpening(ScreenEvent.Opening event) {
         if (event.getNewScreen() instanceof ReceivingLevelScreen receiving && enteringSanctum(Minecraft.getInstance())) {
-            event.setNewScreen(new SeamlessSolarTransferScreen(receiving));
+            // Forge fires Opening before Minecraft releases the mouse. Keep gameplay
+            // focus through the respawn instead of exposing a cursor for one frame.
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.screen == null && mc.mouseHandler.isMouseGrabbed()) event.setCanceled(true);
+            else event.setNewScreen(new SeamlessSolarTransferScreen(receiving));
         }
     }
 

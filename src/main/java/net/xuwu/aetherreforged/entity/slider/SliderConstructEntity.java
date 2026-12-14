@@ -293,7 +293,10 @@ public class SliderConstructEntity extends Entity {
         return e instanceof RemasteredSliderEntity slider ? slider : null;
     }
 
-    private List<LivingEntity> getVictims(ServerLevel sl, RemasteredSliderEntity boss, double radius) {
+    private List<LivingEntity> getVictims(ServerLevel sl, @Nullable RemasteredSliderEntity boss, double radius) {
+        if (boss != null) {
+            return boss.getCachedArenaVictims();
+        }
         return sl.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(radius, 8.0, radius),
                 target -> BossTargets.canHit(boss, target));
     }
@@ -400,6 +403,7 @@ public class SliderConstructEntity extends Entity {
 
         if (!isSmall && age == 3) {
             for (LivingEntity p : getVictims(sl, boss, 26.0)) {
+                if (!p.isAlive() || Math.abs(p.getX() - this.getX()) > 26.5 || Math.abs(p.getZ() - this.getZ()) > 26.5) continue;
                 // Grounded check: players jumping above the shockwave safely dodge!
                 if (p.onGround() || Math.abs(p.getY() - this.getY()) < 0.85) {
                     p.hurt(new net.minecraft.world.damagesource.DamageSource(this.damageSources().fall().typeHolder(), this, boss), this.damage);

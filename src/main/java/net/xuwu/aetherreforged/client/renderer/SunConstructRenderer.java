@@ -89,7 +89,7 @@ public class SunConstructRenderer extends EntityRenderer<SunConstructEntity> {
         } else if (kind == SunConstructEntity.Kind.LAVA_LAKE) {
             poseStack.translate(0.0F, 7.0F, 0.0F);
         } else if (kind == SunConstructEntity.Kind.MAGICAL_CIRCLE_23) {
-            poseStack.translate(0.0F, 0.5F, 0.0F);
+            poseStack.translate(0.0F, sy * 0.5F, 0.0F);
         } else if (kind == SunConstructEntity.Kind.Y_RAY_WARNING) {
             poseStack.translate(0.0F, 50.0F, 0.0F);
         }
@@ -121,9 +121,16 @@ public class SunConstructRenderer extends EntityRenderer<SunConstructEntity> {
                 poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
             }
             case SUN_ARROW, ICE_ARROW -> {
+                // Match vanilla ItemDisplayRenderer: shift shaft back along -Z before scaling, then flip 180 deg around Y
+                // so the model's -Z spearhead aligns with +Z flight/impact direction!
                 if (!entity.isDeflected()) {
-                    poseStack.translate(0.0F, 0.0F, -4.0F);
+                    poseStack.translate(0.0F, 0.0F, -7.0F);
                 }
+                poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+            }
+            case SUN_TABLET, FIREGHOST -> {
+                // Both BossRush models author their front face toward local -Z; vanilla ItemDisplayRenderer flips Y by 180 deg.
+                poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
             }
             case SHADOW_CLONE -> {
                 // Only the scorching wheel is authored in YZ. Shadow variants 1/2 are already in XY.

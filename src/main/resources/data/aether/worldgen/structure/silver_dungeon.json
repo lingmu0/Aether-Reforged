@@ -1,16 +1,16 @@
 {
   "type": "aether_reforged:silver_acropolis",
-  "aboveTerrain": 18,
+  "aboveTerrain": 34,
   "belowTerrain": 2,
   "biomes": "#aether:has_silver_dungeon",
-  "maxY": 128,
-  "minY": 35,
+  "maxY": 176,
+  "minY": 112,
   "processor_settings": {
     "boss_room_processors": "aether:silver_boss_room",
     "floor_processors": "aether:silver_floor",
     "generic_room_processors": "aether:silver_room"
   },
-  "rangeY": 70,
+  "rangeY": 56,
   "spawn_overrides": {
     "aether:aether_aerwhale": {
       "bounding_box": "full",

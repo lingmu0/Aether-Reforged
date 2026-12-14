@@ -1,0 +1,19 @@
+{
+  "name": "黄金圣殿与灼日深渊",
+  "icon": "aether:hellfire_stone",
+  "category": "aether_reforged:dungeons",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "两段式烈阳试炼",
+      "text": "黄金地牢悬浮于高空金橡孤岛内部，未击败前首领房受结界保护。进入后首先遭遇的是守门人$(l)烈阳巨灵奴仆$()。$(br2)击败奴仆后，北方密室不再直接给出宝箱，而是开启一道深不见底的$(#FF6A00)灼日深渊裂隙$()！"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:gold_dungeon_key",
+      "title": "无缝坠入灼日深渊",
+      "text": "纵身跳入裂隙即可无缝穿越至专属火山口维度$(l)灼日圣殿$()，直面真正的终极首领——$(#FF6A00)传奇烈阳巨灵$()。击败后即可开启黄金宝库，并右键南侧发光的归返之门回到黄金地牢。"
+    }
+  ]
+}

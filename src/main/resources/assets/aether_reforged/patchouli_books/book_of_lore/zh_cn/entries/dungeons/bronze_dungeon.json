@@ -1,0 +1,19 @@
+{
+  "name": "青铜地牢 · 立体迷宫",
+  "icon": "aether:carved_stone",
+  "category": "aether_reforged:dungeons",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "结构改造",
+      "text": "重置后的青铜地牢隐匿在浮岛岩层之下，仅入口显露在外，外层自然融入草木、地物与全模组矿石生成。$(br2)内部拓展为带上下层阶梯的多室立体迷宫，分布着巡逻的小魔石守卫与宝箱房间；首领房在未击败前受结界保护，无法直接挖墙绕入。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:bronze_dungeon_key",
+      "title": "首领与奖励",
+      "text": "深入迷宫找到刻纹圣石大厅即可挑战$(l)传奇滑行魔石$()。击败后东侧宝库解锁，可获取$(l)青铜地牢钥匙$()与$(l)圣石核心碎片$()。"
+    }
+  ]
+}

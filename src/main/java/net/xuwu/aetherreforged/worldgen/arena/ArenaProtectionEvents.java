@@ -15,6 +15,7 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.xuwu.aetherreforged.combat.RemasteredBossEntity;
 import net.xuwu.aetherreforged.core.AetherReforgedConfig;
 import net.xuwu.aetherreforged.core.ModRegistries;
@@ -42,10 +43,26 @@ public final class ArenaProtectionEvents {
         if (player == null || player.isCreative() || !(event.getLevel() instanceof Level level) || level.isClientSide()) {
             return;
         }
-        if (SolarSanctumManager.isInSolarSanctum(level) || isProtectedByActiveBoss(level, event.getPos())) {
+        if (SolarSanctumManager.isInSolarSanctum(level) || isProtectedFromBreaking(level, event.getPos())) {
             event.setCanceled(true);
             player.displayClientMessage(Component.translatable("message.aether_reforged.arena_protected"), true);
         }
+    }
+
+    @SubscribeEvent
+    public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
+        if (!AetherReforgedConfig.ENABLE_ANTI_CHEESE_BARRIER.get()) {
+            return;
+        }
+        Level level = event.getLevel();
+        if (level.isClientSide()) {
+            return;
+        }
+        if (SolarSanctumManager.isInSolarSanctum(level)) {
+            event.getAffectedBlocks().clear();
+            return;
+        }
+        event.getAffectedBlocks().removeIf(pos -> isProtectedFromBreaking(level, pos));
     }
 
     @SubscribeEvent
@@ -66,7 +83,33 @@ public final class ArenaProtectionEvents {
         }
     }
 
+    private static boolean isProtectedFromBreaking(Level level, BlockPos pos) {
+        if (level instanceof ServerLevel sl) {
+            for (RemasteredBossEntity<?> boss : RemasteredBossEntity.getLoadedBosses(sl)) {
+                if (!boss.isAlive()) continue;
+                if (boss.isBossFight() && boss.isPositionInArena(pos)) {
+                    return true;
+                }
+                // Prevent players from mining/blasting directly into Bronze or Gold boss rooms even before waking the boss!
+                if ((boss instanceof RemasteredSliderEntity || boss instanceof RemasteredSunSpiritEntity)
+                        && boss.getDungeon() != null && boss.isPositionInArena(pos)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return isProtectedByActiveBoss(level, pos);
+    }
+
     private static boolean isProtectedByActiveBoss(Level level, BlockPos pos) {
+        if (level instanceof ServerLevel sl) {
+            for (RemasteredBossEntity<?> boss : RemasteredBossEntity.getLoadedBosses(sl)) {
+                if (boss.isAlive() && boss.isBossFight() && boss.isPositionInArena(pos)) {
+                    return true;
+                }
+            }
+            return false;
+        }
         AABB search = new AABB(pos).inflate(40.0);
         var bosses = level.getEntitiesOfClass(
                 RemasteredBossEntity.class, search, b -> b.isAlive() && b.isBossFight());

@@ -1,0 +1,43 @@
+{
+  "name": "进阶套装与护甲特效",
+  "icon": "aether:phoenix_chestplate",
+  "category": "aether_reforged:equipment",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "完整套装触发说明",
+      "text": "天境的多数强力套装效果需要$(l)同时穿戴头盔、胸甲、护腿、靴子，并在 Curios 手部栏（Hands）佩戴对应的手套$()（共 5 件）才能激活！$(br2)将鼠标悬停在任意天境护甲或手套上，即可直接查看其详细特效与触发条件。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:gravitite_chestplate",
+      "title": "重力矿套装（含手套）",
+      "text": "穿戴全套重力矿护甲与重力矿手套时，$(l)跳跃高度大幅提升并完全免疫摔落伤害$()（按住潜行可恢复普通跳跃）。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:valkyrie_chestplate",
+      "title": "武神套装（含手套）",
+      "text": "白银地牢战利品。穿戴全套（含武神手套）时，在空中$(l)按住跳跃键可持续短暂上升飞行$()，落地后自动恢复飞行条。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:neptune_chestplate",
+      "title": "海神套装（含手套）",
+      "text": "青铜地牢战利品。穿戴全套（含海神手套）时，大幅提升水下移动与游泳速度，无惧水流阻力。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:phoenix_chestplate",
+      "title": "凤凰套装 & 黑曜石套装",
+      "text": "黄金地牢战利品。全套（含凤凰手套）可$(l)完全免疫火焰与岩浆伤害$()并在岩浆中高速畅游。$(br2)注意：凤凰护甲浸入水中会持续损耗耐久，耐久耗尽后将淬火转化为高韧性、高抗击退的$(l)黑曜石套装$()（完整保留附魔）。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:sentry_boots",
+      "title": "紫晶护甲 & 哨兵之靴",
+      "text": "$(l)紫晶护甲$()：单件生效，剩余耐久越低提供的护甲防御越高。$(br2)$(l)哨兵之靴$()（青铜地牢战利品）：单件穿戴即可完全免疫摔落伤害。"
+    }
+  ]
+}

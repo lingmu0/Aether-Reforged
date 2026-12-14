@@ -129,8 +129,8 @@ public final class SolarSanctumManager {
             player.changeDimension(new DimensionTransition(source, new Vec3(pit.getX() + .5,
                     pit.getY() + 2.05, pit.getZ() - 14.5), Vec3.ZERO, 180, 0, DimensionTransition.PLAY_PORTAL_SOUND));
         }
-        slot.defeated = slot.shattered = slot.sceneryChecked = false;
-        slot.rematch = true;
+        slot.beginRematch();
+        syncEntrance(source, pit, false);
         data.setDirty();
         requestWarmup(level, data, slot);
         return true;
@@ -142,7 +142,19 @@ public final class SolarSanctumManager {
         if (sanctum == null) return;
         SanctumSavedData data = SanctumSavedData.get(sanctum);
         SlotRecord slot = getSlotForPit(data, sourceLevel, pitCenter);
-        requestWarmup(sanctum, data, slot);
+        syncEntrance(sourceLevel, pitCenter, slot.sealed());
+        if (!slot.sealed()) requestWarmup(sanctum, data, slot);
+    }
+
+    // Mirror the saved slot flag on the loaded anchor only. This also updates
+    // old worlds on approach, without force-loading a dungeon in another dimension.
+    private static void syncEntrance(ServerLevel source, BlockPos pit, boolean sealed) {
+        if (source == null || !source.hasChunkAt(pit)) return;
+        BlockState state = source.getBlockState(pit);
+        if (state.getBlock() instanceof SolarSanctumPortalBlock
+                && state.getValue(SolarSanctumPortalBlock.SEALED) != sealed) {
+            source.setBlock(pit, state.setValue(SolarSanctumPortalBlock.SEALED, sealed), Block.UPDATE_CLIENTS);
+        }
     }
 
     private static SlotRecord getSlotForPit(SanctumSavedData data, ServerLevel sourceLevel, BlockPos pitCenter) {
@@ -198,6 +210,17 @@ public final class SolarSanctumManager {
         ServerLevel sourceLevel = player.serverLevel();
         SanctumSavedData data = SanctumSavedData.get(sanctum);
         SlotRecord slot = getSlotForPit(data, sourceLevel, pitCenter);
+        // Check before recording a return point or sending a dimension transition.
+        if (slot.sealed()) {
+            syncEntrance(sourceLevel, pitCenter, true);
+            BlockPos rim = findSafeVaultReturnPos(sourceLevel, pitCenter);
+            player.fallDistance = 0;
+            player.setDeltaMovement(Vec3.ZERO);
+            player.connection.teleport(rim.getX() + 0.5, rim.getY() + 0.05, rim.getZ() + 0.5,
+                    player.getYRot(), player.getXRot());
+            player.displayClientMessage(Component.translatable("message.aether_reforged.solar_pit_sealed"), true);
+            return;
+        }
         if (!requestWarmup(sanctum, data, slot)) {
             // A cold slot can still be reached by commands or an immediate drop. The source
             // safety floor holds the player while normal chunk generation catches up.
@@ -233,7 +256,8 @@ public final class SolarSanctumManager {
     private static BlockPos findSafeVaultReturnPos(ServerLevel level, BlockPos pitCenter) {
         // Portal center anchor sits at oy - 1, so vault floor air is at pitCenter.y + 2, 4 blocks South (Z - 4)
         BlockPos preferred = pitCenter.offset(0, 2, -4);
-        if (level.hasChunkAt(preferred) && level.getBlockState(preferred).isAir() && !level.getBlockState(preferred.below()).isAir()) {
+        if (level.hasChunkAt(preferred) && level.getBlockState(preferred).isAir()
+                && level.getBlockState(preferred.above()).isAir() && !level.getBlockState(preferred.below()).isAir()) {
             return preferred;
         }
         // Fallback scan around vault rim
@@ -275,19 +299,31 @@ public final class SolarSanctumManager {
         }
     }
 
+    // Block late arrivals immediately, but persist victory only when rewards are ready.
+    public static void onFinaleStarted(ServerLevel sanctum, int originX, int originZ) {
+        sealArena(sanctum, originX, originZ, false);
+    }
+
+    private static void sealArena(ServerLevel sanctum, int originX, int originZ, boolean completed) {
+        SanctumSavedData data = SanctumSavedData.get(sanctum);
+        int slotIdx = Math.round((float) originX / SLOT_SPACING);
+        SlotRecord slot = data.findSlotByIndex(slotIdx);
+        if (slot != null && slot.originX() == originX && slot.originZ() == originZ) {
+            slot.finale = !completed;
+            if (completed) {
+                slot.defeated = slot.shattered = true;
+                data.setDirty();
+            }
+            syncEntrance(sanctum.getServer().getLevel(slot.sourceDim), slot.pitCenter, true);
+        }
+    }
+
     /**
      * Called when the Legendary Sun Spirit is defeated inside a Solar Sanctum slot.
      * Places the Gold Dungeon Reward Chest and glowing Solar Return Pedestal at center!
      */
     public static void onLegendaryBossDefeated(ServerLevel sanctum, int originX, int originZ) {
-        SanctumSavedData data = SanctumSavedData.get(sanctum);
-        int slotIdx = Math.round((float) originX / SLOT_SPACING);
-        SlotRecord slot = data.findSlotByIndex(slotIdx);
-        if (slot != null) {
-            slot.defeated = true;
-            slot.shattered = true;
-            data.setDirty();
-        }
+        sealArena(sanctum, originX, originZ, true);
 
         BlockPos centerFloor = new BlockPos(originX, ARENA_FLOOR_Y, originZ);
         BlockState lightHellfire = AetherBlocks.LIGHT_HELLFIRE_STONE.get().defaultBlockState();
@@ -428,6 +464,17 @@ public final class SolarSanctumManager {
         boolean isRematch() { return rematch; }
         private boolean sceneryChecked; // Per server session, including logins inside an existing slot.
         public boolean defeated;
+        private boolean finale;
+
+        boolean sealed() {
+            return defeated || finale;
+        }
+
+        void beginRematch() {
+            defeated = finale = shattered = sceneryChecked = false;
+            rematch = true;
+        }
+
         private boolean shattered; // Defeats in older saves keep their original scenery.
 
         public SlotRecord(int slotIndex, ResourceKey<Level> sourceDim, BlockPos pitCenter, BlockPos safeReturnPos, int arenaVersion, boolean defeated) {

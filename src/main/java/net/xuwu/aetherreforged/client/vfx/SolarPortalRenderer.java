@@ -40,8 +40,15 @@ import net.xuwu.aetherreforged.mixin.client.LightTextureAccessor;
 import net.xuwu.aetherreforged.network.ModNetworking;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumArenaLoader;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumManager;
+import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumPortalBlock;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
+import java.io.IOException;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import net.neoforged.fml.ModList;
 import org.lwjgl.opengl.GL30;
 
 import javax.annotation.Nullable;
@@ -91,6 +98,41 @@ public final class SolarPortalRenderer {
 
     @Nullable
     private static TextureTarget snapshot;
+    private static TextureTarget previewTarget;
+    private static int terrainQuery;
+    private static int apertureQuery;
+    private static int pitProbes;
+    private static PitFrame pitFrame;
+    private static boolean queryPending;
+    private static boolean verifiedPreview;
+    private static int emptyFrames;
+    private static ShaderInstance previewShader;
+    private static ShaderInstance apertureShader;
+    private static boolean shaderPack;
+    private static boolean packWorldDrawn;
+    private static boolean loggedPackPit;
+    private static long transferStart;
+    private static int liveFrames;
+
+    // Use an independent block shader for the off-screen world. Oculus can replace
+    // vanilla terrain programs with ones that require the active world's G-buffer.
+    public static void registerShader(RegisterShadersEvent event) {
+        previewShader = null;
+        apertureShader = null;
+        try {
+            var file = ModList.get().getModFileById(AetherReforged.MOD_ID).getFile();
+            var resources = new SolarPreviewResources(event.getResourceProvider(), file.findResource(""));
+            event.registerShader(new ShaderInstance(resources, SolarPreviewResources.SHADER,
+                    DefaultVertexFormat.BLOCK), shader -> {
+                previewShader = shader;
+                AetherReforged.LOGGER.info("Solar Sanctum: preview shader ready ({} resources from mod jar)", resources.recovered());
+            });
+            event.registerShader(new ShaderInstance(resources, SolarPreviewResources.APERTURE,
+                    DefaultVertexFormat.POSITION), shader -> apertureShader = shader);
+        } catch (IOException ex) {
+            AetherReforged.LOGGER.warn("Solar Sanctum: preview shader registration incomplete", ex);
+        }
+    }
     @Nullable
     private static ClientLevel snapshotLevel;
     @Nullable
@@ -114,6 +156,7 @@ public final class SolarPortalRenderer {
     private static boolean compileHookRan;
     private static final SolarArrivalGate arrival = new SolarArrivalGate();
     private static Vec3 entryMotion;
+    private static Vec3 previousFeet;
     private static int waitingForPositionTicks;
     private static List<UUID> displayIds = List.of();
     private static final Set<UUID> liveDisplays = new HashSet<>();
@@ -152,6 +195,7 @@ public final class SolarPortalRenderer {
     }
 
     public static void invalidatePreview() {
+        releasePreviewTarget();
         resetPendingMesh();
         previewDisplays = List.of();
         displayIds = List.of();
@@ -169,6 +213,18 @@ public final class SolarPortalRenderer {
         ClientLevel source = mc.level;
         if (source == null || mc.player == null || mc.player.level() != source
                 || SolarSanctumManager.isInSolarSanctum(source)) return;
+        // Keep the warm frame and its in-flight query across the respawn.
+        transferStart = System.nanoTime();
+        liveFrames = 0;
+        previousFeet = null;
+        // Preserve the source tick's interpolation endpoint in destination space.
+        // Reconstructing it from velocity can send the camera backwards on packet lag.
+        for (BlockPos pit : ACTIVE_PORTALS) {
+            if (pit.distToCenterSqr(mc.player.position()) > 144 || !isOpenPit(source, pit)) continue;
+            previousFeet = new Vec3(mc.player.xo, mc.player.yo, mc.player.zo)
+                    .add(SolarSanctumManager.pitToArenaOffset(pit)).add(payload.slotOriginX(), 0, payload.slotOriginZ());
+            break;
+        }
         transfer = payload;
         handoff = new SolarTerrainHandoff(payload.slotOriginX(), payload.slotOriginZ());
         arrival.reset();
@@ -183,8 +239,12 @@ public final class SolarPortalRenderer {
         motionRestored = false;
         waitingForPositionTicks = 0;
         lightmapLevel = null;
-        snapshotLevel = null;
         RenderTarget main = mc.getMainRenderTarget();
+        // Packet handling can run after a renderer has cleared the main framebuffer.
+        // Prefer the completed pre-transfer image captured at the end of the last frame.
+        if (snapshotLevel == source && snapshot != null && snapshot.viewWidth == main.viewWidth
+                && snapshot.viewHeight == main.viewHeight) return;
+        snapshotLevel = null;
         if (lastWorldFrameLevel == source && lastWorldFramebuffer == main.frameBufferId) {
             // Covers command-assisted or unusually fast drops before a normal approach frame.
             prepareSnapshotTarget(main);
@@ -212,6 +272,12 @@ public final class SolarPortalRenderer {
         if (transfer != null && !motionRestored && isDestinationPositioned(mc)) {
             // The absolute vanilla position packet already installed yaw and pitch.
             mc.player.setDeltaMovement(entryMotion);
+            if (previousFeet != null && entryMotion.y < 0 && previousFeet.y >= mc.player.getY()
+                    && previousFeet.distanceToSqr(mc.player.position()) <= 16.0) {
+                mc.player.xo = previousFeet.x;
+                mc.player.yo = previousFeet.y;
+                mc.player.zo = previousFeet.z;
+            }
             motionRestored = true;
         }
     }
@@ -232,9 +298,32 @@ public final class SolarPortalRenderer {
         }
     }
 
+    private static void releasePreviewTarget() {
+        if (terrainQuery != 0) GL15.glDeleteQueries(terrainQuery);
+        if (apertureQuery != 0) GL15.glDeleteQueries(apertureQuery);
+        apertureQuery = 0;
+        pitProbes = 0;
+        pitFrame = null;
+        if (previewTarget != null) {
+            int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+            int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+            int released = previewTarget.frameBufferId;
+            previewTarget.destroyBuffers();
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read == released ? 0 : read);
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw == released ? 0 : draw);
+        }
+        terrainQuery = 0;
+        previewTarget = null;
+        queryPending = false;
+        verifiedPreview = false;
+        emptyFrames = 0;
+    }
+
     private static void endHandoff() {
+        releasePreviewTarget();
         transfer = null;
         entryMotion = null;
+        previousFeet = null;
         arrival.reset();
         handoff = null;
         displayIds = List.of();
@@ -277,7 +366,7 @@ public final class SolarPortalRenderer {
     }
 
     public static boolean compileArrival(Camera camera) {
-        if (handoff == null) return false;
+        if (handoff == null || shaderPack) return false;
         Minecraft mc = Minecraft.getInstance();
         if (!isDestinationPositioned(mc)) return false;
         Boolean ready = handoff.compile(mc, camera, previewData == null ? List.of() : previewData.surfaces, previewDisplays);
@@ -300,41 +389,68 @@ public final class SolarPortalRenderer {
         int x = transfer.slotOriginX() + SolarSanctumManager.SHAFT_REL_X;
         int z = transfer.slotOriginZ() + SolarSanctumManager.SHAFT_REL_Z;
         int floor = SolarSanctumManager.ARENA_FLOOR_Y;
-        // Check the landing and shaft rather than accepting an empty camera section.
+        // Require actual data and light even for off-screen columns. Only require
+        // meshes for the visible shaft: Embeddium never builds some culled sections.
+        Frustum frustum = mc.levelRenderer.getFrustum();
+        int distance = mc.options.getEffectiveRenderDistance();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 cursor.set(x + dx * 16, floor - 1, z + dz * 16);
                 if (mc.level.getChunkSource().getChunkNow(cursor.getX() >> 4, cursor.getZ() >> 4) == null
-                        || !mc.level.getLightEngine().lightOnInSection(SectionPos.of(cursor))
-                        || !mc.levelRenderer.isSectionCompiled(cursor)) return false;
+                        || !mc.level.getLightEngine().lightOnInSection(SectionPos.of(cursor))) return false;
             }
         }
-        for (int y = floor; y < camera.getY(); y += 16) {
-            if (!mc.levelRenderer.isSectionCompiled(cursor.set(x, y, z))) return false;
+        for (int sy = floor >> 4; sy <= camera.getY() >> 4; sy++) {
+            if ((camera.getY() >> 4) - sy > distance) continue;
+            int bottom = sy << 4;
+            if (frustum != null && !frustum.isVisible(new AABB(x - 1, bottom, z - 1, x + 2, bottom + 16, z + 2))) continue;
+            if (!mc.levelRenderer.isSectionCompiled(cursor.set(x, bottom, z))) return false;
         }
         return true;
     }
 
-    private static boolean visibleArenaReady(Minecraft mc) {
+    private static SolarArrivalGate.Coverage arenaCoverage(Minecraft mc) {
+        boolean compiled = true;
         BlockPos camera = mc.gameRenderer.getMainCamera().getBlockPosition();
         int floor = SolarSanctumManager.ARENA_FLOOR_Y;
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         // Also cover the inner ring and walls in view. Do not wait for buried rock.
         if (previewData != null) {
             Frustum frustum = mc.levelRenderer.getFrustum();
-            int radius = Math.min(4, mc.options.getEffectiveRenderDistance() - 1);
+            int radius = Math.max(1, mc.options.getEffectiveRenderDistance() - 1);
+            // The replacement renderer owns its draw lists. Check all in-range arena
+            // surfaces (including the landing ring) instead of only four columns out.
+            if (verifiedPreview && (camera.getY() >> 4) - (floor >> 4) > radius + 1
+                    && mc.player.getDeltaMovement().y < -0.01) return SolarArrivalGate.Coverage.MISSING;
+            int shaftX = (transfer.slotOriginX() + SolarSanctumManager.SHAFT_REL_X) >> 4;
+            int shaftZ = (transfer.slotOriginZ() + SolarSanctumManager.SHAFT_REL_Z) >> 4;
             for (BlockPos local : previewData.surfaces) {
                 if (local.getY() < floor - 17 || local.getY() > camera.getY() + 16) continue;
                 cursor.set(local.getX() + transfer.slotOriginX(), local.getY(), local.getZ() + transfer.slotOriginZ());
-                if (Math.abs((cursor.getX() >> 4) - (camera.getX() >> 4)) > radius
-                        || Math.abs((cursor.getZ() >> 4) - (camera.getZ() >> 4)) > radius) continue;
-                if (!mc.levelRenderer.isSectionCompiled(cursor) && frustum != null && frustum.isVisible(
-                        new AABB(cursor.getX(), cursor.getY(), cursor.getZ(),
-                                cursor.getX() + 16, cursor.getY() + 16, cursor.getZ() + 16))) return false;
+                if (!net.minecraft.server.level.ChunkTrackingView.isInViewDistance(camera.getX() >> 4, camera.getZ() >> 4,
+                        radius, cursor.getX() >> 4, cursor.getZ() >> 4)) continue;
+                boolean landing = Math.abs((cursor.getY() >> 4) - (floor >> 4)) <= 1
+                        && Math.abs((cursor.getX() >> 4) - shaftX) <= 3
+                        && Math.abs((cursor.getZ() >> 4) - shaftZ) <= 3;
+                boolean inView = frustum == null || frustum.isVisible(new AABB(cursor.getX(), cursor.getY(), cursor.getZ(),
+                        cursor.getX() + 16, cursor.getY() + 16, cursor.getZ() + 16));
+                if (!landing && !inView) continue;
+                if (mc.level.getChunkSource().getChunkNow(cursor.getX() >> 4, cursor.getZ() >> 4) == null
+                        || !mc.level.getLightEngine().lightOnInSection(SectionPos.of(cursor)))
+                    return SolarArrivalGate.Coverage.MISSING;
+                if (inView) compiled &= mc.levelRenderer.isSectionCompiled(cursor);
             }
+        } else if (meshTask != null) {
+            return SolarArrivalGate.Coverage.MISSING;
         }
-        return true;
+        return compiled ? SolarArrivalGate.Coverage.COMPLETE : SolarArrivalGate.Coverage.OCCLUDED;
+    }
+
+    private static boolean isOpenPit(ClientLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos)) return false;
+        var state = level.getBlockState(pos);
+        return state.getBlock() instanceof SolarSanctumPortalBlock && !state.getValue(SolarSanctumPortalBlock.SEALED);
     }
 
     private static boolean isNearPit(Vec3 pos) {
@@ -349,12 +465,22 @@ public final class SolarPortalRenderer {
     }
 
     public static void onFramePre(RenderFrameEvent.Pre event) {
+        // A shader pack may be toggled without rejoining. Do not reuse a query
+        // or framebuffer verified against the previous pipeline.
+        boolean enabled = (transfer != null || !ACTIVE_PORTALS.isEmpty()) && SolarShaderBridge.enabled();
+        if (shaderPack != enabled) {
+            shaderPack = enabled;
+            loggedPackPit = false;
+            releasePreviewTarget();
+        }
         renderedLevel = null;
         destinationTerrainRendered = false;
         previewFrame = false;
         nativeFrame = false;
         drawListSuppressed = false;
         compileHookRan = false;
+        packWorldDrawn = false;
+        pitFrame = null;
         Minecraft mc = Minecraft.getInstance();
         restoreMotion(mc);
         releaseSourceBuffers();
@@ -366,7 +492,7 @@ public final class SolarPortalRenderer {
             ((LightTextureAccessor) mc.gameRenderer.lightTexture()).aetherreforged$markDirty(true);
             lightmapLevel = mc.level;
         }
-        if (mc.level != null && !ACTIVE_PORTALS.isEmpty() && !SolarSanctumManager.isInSolarSanctum(mc.level)) {
+        if (!shaderPack && mc.level != null && !ACTIVE_PORTALS.isEmpty() && !SolarSanctumManager.isInSolarSanctum(mc.level)) {
             RenderTarget target = mc.getMainRenderTarget();
             if (!target.isStencilEnabled()) {
                 // Enabling stencil reallocates the target. Do this before any world color or depth is drawn.
@@ -386,7 +512,11 @@ public final class SolarPortalRenderer {
         boolean presented = destinationTerrainRendered && renderedLevel == mc.level && mc.level != null;
         // Commit only after AFTER_LEVEL and the GUI pass. Keep the same terrain source for
         // every layer of this frame, including translucent and Fabulous targets.
-        if (presented && nativeFrame) endHandoff();
+        if (presented && nativeFrame) {
+            AetherReforged.LOGGER.info("Solar Sanctum: terrain ready in {} ms, {} live preview frames",
+                    (System.nanoTime() - transferStart) / 1_000_000L, liveFrames);
+            endHandoff();
+        }
         // Other client mods may dismiss ReceivingLevelScreen before a world frame exists.
         // Keep coverage only until the first live preview and never cover an unrelated menu.
         if (mc.screen == null && isDestinationHandoffActive(mc) && snapshotLevel != null) {
@@ -418,6 +548,7 @@ public final class SolarPortalRenderer {
             if (mc.player != null && !SolarSanctumManager.isInSolarSanctum(renderedLevel)
                     && isNearPit(mc.player.position())) {
                 prepareSnapshotTarget(main);
+                if (mc.screen == null && mc.player.getDeltaMovement().y < 0) captureWorldFrame(renderedLevel, main);
             }
         }
     }
@@ -426,16 +557,54 @@ public final class SolarPortalRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
 
+        if (shaderPack) {
+            if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+                // Some Sodium/Embeddium versions omit individual terrain layer events.
+                if (!packWorldDrawn && (event.getStage() == RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS
+                        || event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES
+                        || event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES)) {
+                    if (!SolarShaderBridge.shadowPass()) renderPackWorld(mc, event);
+                }
+                return;
+            }
+            if (SolarShaderBridge.shadowPass()) return;
+        }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             renderedLevel = mc.level;
+            if (shaderPack && pitFrame != null) finishPitSurface(mc);
             if (isDestinationPositioned(mc)) {
                 if (!compileHookRan) {
                     boolean cameraReady = mc.levelRenderer.isSectionCompiled(event.getCamera().getBlockPosition());
                     boolean coreReady = cameraReady && replacementReady(mc);
-                    nativeFrame = arrival.advance(System.nanoTime(), coreReady && visibleArenaReady(mc), coreReady, cameraReady);
-                    if (!nativeFrame) destinationTerrainRendered = renderCompletePreview(mc, event);
+                    // Embeddium bypasses compileArrival. Its camera section can be ready
+                    // long before the floor. A failed probe must not bypass the draw gate.
+                    long now = System.nanoTime();
+                    var coverage = coreReady ? arenaCoverage(mc) : SolarArrivalGate.Coverage.MISSING;
+                    nativeFrame = arrival.advance(now, coreReady, coverage,
+                            mc.levelRenderer.hasRenderedAllSections(), mc.levelRenderer.countRenderedSections());
+                    if (!nativeFrame && !shaderPack) {
+                        Vec3 local = event.getCamera().getPosition().subtract(transfer.slotOriginX(), 0, transfer.slotOriginZ());
+                        destinationTerrainRendered = renderCompletePreview(mc, event, local, PreviewPass.ARRIVAL);
+                        if (destinationTerrainRendered && liveFrames++ == 0) {
+                            AetherReforged.LOGGER.info("Solar Sanctum: live preview in {} ms at Y={}",
+                                    (now - transferStart) / 1_000_000L, local.y);
+                        }
+                    }
                 }
                 if (nativeFrame) destinationTerrainRendered = true;
+            } else if (!shaderPack && transfer == null && previewTarget == null && !ACTIVE_PORTALS.isEmpty()
+                    && mc.player.getDeltaMovement().y < 0 && !SolarSanctumManager.isInSolarSanctum(mc.level)) {
+                // Validate the actual arena buffers while the player crosses the opening.
+                // Never substitute this probe for the source world's normal portal pass.
+                Vec3 eye = event.getCamera().getPosition();
+                for (BlockPos pit : ACTIVE_PORTALS) {
+                    if (eye.y <= pit.getY() + 1 && eye.y >= pit.getY() - SolarSanctumManager.PIT_DEPTH
+                            && SolarSanctumManager.isPitOpeningBlock((int) Math.floor(eye.x) - pit.getX(),
+                                    (int) Math.floor(eye.z) - pit.getZ()) && isOpenPit(mc.level, pit)) {
+                        renderCompletePreview(mc, event, eye.add(SolarSanctumManager.pitToArenaOffset(pit)), PreviewPass.PROBE);
+                        break;
+                    }
+                }
             }
         } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS) {
             if (previewFrame && drawListSuppressed && isDestinationPositioned(mc)) {
@@ -449,17 +618,282 @@ public final class SolarPortalRenderer {
         }
     }
 
-    // With Iris/Oculus, injecting preview vertices into a live shader pack's g-buffer
-    // exposes half-built chunks and shadow passes. AFTER_LEVEL is after world compositing
-    // but before the hand and HUD. Present a single, camera-tracked scene until ready.
-    private static boolean renderCompletePreview(Minecraft mc, RenderLevelStageEvent event) {
-        if (arenaVbos.isEmpty() || arenaLighting == null || GameRenderer.getRendertypeSolidShader() == null
-                || readyMesh != null || previewDisplays.isEmpty()) return false;
+    private enum PreviewPass { PROBE, ARRIVAL }
+
+    // Like Immersive Portals' Iris path, render before deferred lighting and
+    // composite. The arena is a mesh, so it needs no nested ClientLevel or
+    // second pipeline. Iris selects the pack's terrain program and MRTs here.
+    private static void renderPackWorld(Minecraft mc, RenderLevelStageEvent event) {
+        if (arenaVbos.isEmpty() || arenaLighting == null) return;
         Camera camera = event.getCamera();
-        Vec3 local = camera.getPosition().subtract(transfer.slotOriginX(), 0, transfer.slotOriginZ());
+        Vec3 eye = camera.getPosition();
+        boolean arriving = isDestinationPositioned(mc);
+        BlockPos pit = null;
+        if (!arriving) {
+            if (ACTIVE_PORTALS.isEmpty() || SolarSanctumManager.isInSolarSanctum(mc.level)) return;
+            pit = nearestPit(mc, eye, event.getFrustum());
+            if (pit == null || apertureShader == null) return;
+        }
+        RenderTarget main = mc.getMainRenderTarget();
+        if (main.viewWidth <= 0 || main.viewHeight <= 0 || main.getDepthTextureId() <= 0) return;
+        Matrix4f view = new Matrix4f(event.getModelViewMatrix());
+        Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        // Some replacement renderers dispatch a stage with an empty pose.
+        var look = camera.getLookVector();
+        float alignment = -(view.m02() * look.x() + view.m12() * look.y() + view.m22() * look.z());
+        if (!view.isFinite() || alignment < 0.995F
+                || view.m30() * view.m30() + view.m31() * view.m31() + view.m32() * view.m32() > 4) {
+            view.rotationX((float) Math.toRadians(camera.getXRot()))
+                    .rotateY((float) Math.toRadians(camera.getYRot() + 180.0F));
+        }
+        if (!projection.isFinite() || projection.m23() == 0) projection.set(event.getProjectionMatrix());
+        if (!projection.isFinite() || projection.m23() == 0) return;
+        int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        boolean depthWrite = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        int tex0 = RenderSystem.getShaderTexture(0);
+        int tex1 = RenderSystem.getShaderTexture(1);
+        int tex2 = RenderSystem.getShaderTexture(2);
+        ShaderInstance previous = RenderSystem.getShader();
+        try {
+            // Iris gates the terrain overrides on both isRenderingWorld and
+            // isMainBound. A chunk renderer may have left its own target bound.
+            main.bindWrite(false);
+            ShaderInstance solid = GameRenderer.getRendertypeSolidShader();
+            if (solid == null || solid.getClass() == ShaderInstance.class) return;
+            if (tex2 <= 0) mc.gameRenderer.lightTexture().turnOnLightLayer();
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthMask(true);
+            RenderSystem.enableCull();
+            RenderSystem.disableBlend();
+            if (arriving) {
+                // Native opaque fragments win depth ties as chunks become ready.
+                destinationTerrainRendered = renderHandoffArena(camera, view, projection);
+                if (destinationTerrainRendered && liveFrames++ == 0) {
+                    AetherReforged.LOGGER.info("Solar Sanctum: shaded arrival in {} ms, {} at {}",
+                            (System.nanoTime() - transferStart) / 1_000_000L, solid.getClass().getName(), event.getStage());
+                }
+            } else {
+                renderShaderPit(mc, camera, pit, view, projection, event.getPartialTick().getGameTimeDeltaPartialTick(false));
+                if (!loggedPackPit) {
+                    loggedPackPit = true;
+                    AetherReforged.LOGGER.info("Solar Sanctum: shaded pit via {} at {}", solid.getClass().getName(), event.getStage());
+                }
+            }
+            packWorldDrawn = true;
+        } finally {
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
+            RenderSystem.setShaderTexture(0, tex0);
+            RenderSystem.setShaderTexture(1, tex1);
+            RenderSystem.setShaderTexture(2, tex2);
+            RenderSystem.setShader(() -> previous);
+            RenderSystem.depthFunc(depthFunc);
+            RenderSystem.depthMask(depthWrite);
+            if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
+            if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
+            if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
+        }
+    }
+
+    // Keep the portal scene separate from the source depth. Iris and Oculus can
+    // bind a different depth attachment for each terrain program. Sampling the
+    // main depth as a mask and modifying it before those draws is unreliable.
+    private static void renderShaderPit(Minecraft mc, Camera camera, BlockPos pit, Matrix4f view,
+                                        Matrix4f projection, float partialTick) {
+        RenderTarget main = mc.getMainRenderTarget();
+        if (previewTarget == null || previewTarget.viewWidth != main.viewWidth || previewTarget.viewHeight != main.viewHeight) {
+            releasePreviewTarget();
+            previewTarget = new TextureTarget(main.viewWidth, main.viewHeight, true, Minecraft.ON_OSX);
+            terrainQuery = GL15.glGenQueries();
+            apertureQuery = GL15.glGenQueries();
+            main.bindWrite(true);
+        }
+        Vec3 eye = camera.getPosition();
+        Vec3 local = eye.add(SolarSanctumManager.pitToArenaOffset(pit));
+        var fog = arenaLighting.fog(mc, camera, local, partialTick);
+        boolean lookingDown = camera.getXRot() > 45 && eye.distanceToSqr(Vec3.atCenterOf(pit)) < 144;
+        if (queryPending && GL15.glGetQueryObjecti(terrainQuery, GL15.GL_QUERY_RESULT_AVAILABLE) != 0
+                && GL15.glGetQueryObjecti(apertureQuery, GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
+            int samples = GL15.glGetQueryObjecti(terrainQuery, GL15.GL_QUERY_RESULT);
+            int visible = GL15.glGetQueryObjecti(apertureQuery, GL15.GL_QUERY_RESULT);
+            queryPending = false;
+            if (++pitProbes == 1 || (visible > 0 && samples > 0)) {
+                AetherReforged.LOGGER.info("Solar Sanctum: pit terrain={} visible={} at Y={}, fallback={}",
+                        samples, visible, local.y, emptyFrames >= 2);
+                verifiedPreview = samples > 0 && visible > 0;
+            }
+            if (visible == 0 && pitProbes == 15) {
+                AetherReforged.LOGGER.warn("Solar Sanctum: no pit pixels in terrain pass, checking final depth");
+            }
+            if (samples == 0 && ++emptyFrames == 2) {
+                AetherReforged.LOGGER.warn("Solar Sanctum: pack terrain empty, using dedicated arena shader");
+            }
+        }
+
+        // Render the pack's terrain program into our own color and depth. Keep
+        // Iris in world mode when resolving each shader, redirecting only the
+        // draw framebuffer after apply() has set all its uniforms and textures.
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previewTarget.frameBufferId);
+        try (var mem = org.lwjgl.system.MemoryStack.stackPush()) {
+            GL30.glClearBufferfv(GL11.GL_COLOR, 0, mem.floats(fog.red(), fog.green(), fog.blue(), 1));
+            GL30.glClearBufferfv(GL11.GL_DEPTH, 0, mem.floats(1));
+        }
+        RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        boolean probe = lookingDown && !queryPending && !verifiedPreview && pitProbes < 60
+                && GL15.glGetQueryi(GL15.GL_SAMPLES_PASSED, GL15.GL_CURRENT_QUERY) == 0;
+        if (probe) GL15.glBeginQuery(GL15.GL_SAMPLES_PASSED, terrainQuery);
+        int worldTarget;
+        try {
+            worldTarget = drawArenaTerrain(view, projection, local.scale(-1), RenderSystem.getShaderTexture(2), false, previewTarget);
+            if (emptyFrames >= 2 && previewShader != null) {
+                GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previewTarget.frameBufferId);
+                var mv = new Matrix4f(view).translate((float) -local.x, (float) -local.y, (float) -local.z);
+                drawIsolatedTerrain(mv, projection, arenaLighting.lightmapId(mc, partialTick), fog, false);
+            }
+        } finally {
+            if (probe) GL15.glEndQuery(GL15.GL_SAMPLES_PASSED);
+        }
+
+        // Depth-test the actual portal polygon against the live opaque world.
+        // The safety floor lies six blocks behind it. No depth readback, stencil
+        // attachment or screen-wide rewrite of the player's world is needed.
+        Matrix4f portal = new Matrix4f(view).translate((float) (pit.getX() + 0.5 - eye.x),
+                (float) (pit.getY() - eye.y), (float) (pit.getZ() + 0.5 - eye.z));
+        BlockPos block = camera.getBlockPosition();
+        boolean crossing = eye.y <= pit.getY() + 0.1 && SolarSanctumManager.isPitOpeningBlock(
+                block.getX() - pit.getX(), block.getZ() - pit.getZ());
+        pitFrame = new PitFrame(pit, portal, projection, crossing);
+        if (probe) GL15.glBeginQuery(GL15.GL_SAMPLES_PASSED, apertureQuery);
+        try {
+            if (worldTarget > 0) drawPitSurface(pitFrame, worldTarget, false);
+        } finally {
+            if (probe) {
+                GL15.glEndQuery(GL15.GL_SAMPLES_PASSED);
+                queryPending = true;
+            }
+        }
+    }
+
+    private record PitFrame(BlockPos pit, Matrix4f view, Matrix4f projection, boolean crossing) {}
+
+    // Some packs composite against a separate depth buffer. A second, slightly
+    // recessed surface fails the depth test wherever the first one survived.
+    private static void finishPitSurface(Minecraft mc) {
+        if (pitFrame == null || previewTarget == null || !isOpenPit(mc.level, pitFrame.pit())) return;
+        RenderTarget main = mc.getMainRenderTarget();
+        if (main.viewWidth != previewTarget.viewWidth || main.viewHeight != previewTarget.viewHeight) return;
+        drawPitSurface(pitFrame, main.frameBufferId, true);
+    }
+
+    private static void drawPitSurface(PitFrame frame, int target, boolean recessed) {
+        boolean offset = recessed && GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL);
+        float factor = offset ? GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_FACTOR) : 0;
+        float units = offset ? GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_UNITS) : 0;
+        int previousDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int texture = RenderSystem.getShaderTexture(0);
+        ShaderInstance previous = RenderSystem.getShader();
+        Matrix4f oldProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        VertexSorting sorting = RenderSystem.getVertexSorting();
+        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        boolean write = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        int func = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        var stack = RenderSystem.getModelViewStack();
+        stack.pushMatrix();
+        try (var mem = org.lwjgl.system.MemoryStack.stackPush()) {
+            stack.set(frame.view());
+            // Bias only depth. Translating the quad moves its silhouette at
+            // oblique angles and lets the fallback bleed past the rim.
+            if (recessed) {
+                RenderSystem.enablePolygonOffset();
+                RenderSystem.polygonOffset(0.0F, 4.0F);
+            }
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(frame.projection(), VertexSorting.DISTANCE_TO_ORIGIN);
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target);
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthMask(!recessed);
+            RenderSystem.depthFunc(recessed ? GL11.GL_LESS : GL11.GL_LEQUAL);
+            RenderSystem.disableCull();
+            RenderSystem.disableBlend();
+            RenderSystem.setShader(() -> apertureShader);
+            RenderSystem.setShaderTexture(0, previewTarget.getColorTextureId());
+            // The preview only supplies color. Do not overwrite the pack's
+            // normal, material or velocity attachments with undefined outputs.
+            int count = recessed ? 1 : GL11.glGetInteger(GL20.GL_MAX_DRAW_BUFFERS);
+            var buffers = mem.mallocInt(count);
+            for (int i = 0; i < count; i++) buffers.put(i, GL11.glGetInteger(GL20.GL_DRAW_BUFFER0 + i));
+            if (!recessed) GL11.glDrawBuffer(buffers.get(0));
+            try {
+                drawPortalMaskGeometry(frame.crossing());
+            } finally {
+                if (!recessed) {
+                    GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target);
+                    GL20.glDrawBuffers(buffers);
+                }
+            }
+        } finally {
+            if (recessed) {
+                RenderSystem.polygonOffset(factor, units);
+                if (!offset) RenderSystem.disablePolygonOffset();
+            }
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousDraw);
+            RenderSystem.setShaderTexture(0, texture);
+            RenderSystem.setShader(() -> previous);
+            stack.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(oldProjection, sorting);
+            RenderSystem.depthMask(write);
+            RenderSystem.depthFunc(func);
+            if (!depth) RenderSystem.disableDepthTest();
+            if (cull) RenderSystem.enableCull();
+            if (blend) RenderSystem.enableBlend();
+        }
+    }
+
+    // Non-pack fallback for chunk renderers that bypass the vanilla compile hook.
+    private static boolean renderCompletePreview(Minecraft mc, RenderLevelStageEvent event, Vec3 local, PreviewPass pass) {
+        if (arenaVbos.isEmpty() || arenaLighting == null
+                || (previewShader == null && GameRenderer.getRendertypeSolidShader() == null)) return false;
+        RenderTarget main = mc.getMainRenderTarget();
+        if (main.viewWidth <= 0 || main.viewHeight <= 0 || main.frameBufferId < 0) return false;
+        if (previewTarget == null || previewTarget.viewWidth != main.viewWidth || previewTarget.viewHeight != main.viewHeight) {
+            releasePreviewTarget();
+            previewTarget = new TextureTarget(main.viewWidth, main.viewHeight, true, Minecraft.ON_OSX);
+            terrainQuery = GL15.glGenQueries();
+            main.bindWrite(true);
+        }
+
+        // Qualify this mesh once, asynchronously. A slow query must not throttle
+        // every subsequent camera update or replay the last frame indefinitely.
+        if (queryPending) {
+            if (GL15.glGetQueryObjecti(terrainQuery, GL15.GL_QUERY_RESULT_AVAILABLE) == 0) return false;
+            queryPending = false;
+            int samples = GL15.glGetQueryObjecti(terrainQuery, GL15.GL_QUERY_RESULT);
+            verifiedPreview = SolarArrivalGate.hasTerrain(samples, main.viewWidth, main.viewHeight);
+            if (!verifiedPreview && ++emptyFrames == 1) {
+                AetherReforged.LOGGER.info("Solar Sanctum: incomplete probe ({} samples, {} batches, Y={}, standalone={})",
+                        samples, arenaVbos.size(), local.y, previewShader != null);
+            }
+        }
+        if (!verifiedPreview && GL15.glGetQueryi(GL15.GL_SAMPLES_PASSED, GL15.GL_CURRENT_QUERY) != 0) return false;
+
+        Camera camera = event.getCamera();
         var fog = arenaLighting.fog(mc, camera, local, event.getPartialTick().getGameTimeDeltaPartialTick(false));
         int lightmap = arenaLighting.lightmapId(mc, event.getPartialTick().getGameTimeDeltaPartialTick(false));
-        var modelView = event.getModelViewMatrix();
+        // Replacement pipelines can leave a screen-space matrix or a translated
+        // pose at AFTER_LEVEL. Reconstruct just the view rotation for arena-local vertices.
+        var modelView = new Matrix4f().rotationX((float) Math.toRadians(camera.getXRot()))
+                .rotateY((float) Math.toRadians(camera.getYRot() + 180.0F));
+        var arenaProjection = new Matrix4f().perspective(
+                (float) Math.toRadians(mc.options.fov().get()), (float) main.viewWidth / main.viewHeight,
+                0.05F, Math.max(384.0F, mc.gameRenderer.getRenderDistance() * 4.0F));
         var translated = new Matrix4f(modelView).translate((float) -local.x, (float) -local.y, (float) -local.z);
         ShaderInstance previous = RenderSystem.getShader();
         float[] oldFog = RenderSystem.getShaderFogColor().clone();
@@ -468,7 +902,13 @@ public final class SolarPortalRenderer {
         FogShape shape = RenderSystem.getShaderFogShape();
         Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         VertexSorting sorting = RenderSystem.getVertexSorting();
-        mc.getMainRenderTarget().bindWrite(true);
+        boolean stencil = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
+        boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+        if (stencil) GL11.glDisable(GL11.GL_STENCIL_TEST);
+        if (scissor) GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        previewTarget.bindWrite(true);
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previewTarget.frameBufferId);
+        GL11.glViewport(0, 0, previewTarget.viewWidth, previewTarget.viewHeight);
         RenderSystem.colorMask(true, true, true, true);
         RenderSystem.depthMask(true);
         RenderSystem.enableDepthTest();
@@ -479,17 +919,79 @@ public final class SolarPortalRenderer {
             GL30.glClearBufferfv(GL11.GL_COLOR, 0, stack.floats(fog.red(), fog.green(), fog.blue(), 1.0F));
             GL30.glClearBufferfv(GL11.GL_DEPTH, 0, stack.floats(1.0F));
             fog.apply();
-            RenderSystem.setProjectionMatrix(event.getProjectionMatrix(), VertexSorting.DISTANCE_TO_ORIGIN);
-            drawArenaTerrain(modelView, event.getProjectionMatrix(), local.scale(-1), lightmap, true);
+            RenderSystem.setProjectionMatrix(arenaProjection, VertexSorting.DISTANCE_TO_ORIGIN);
+            if (!verifiedPreview) GL15.glBeginQuery(GL15.GL_SAMPLES_PASSED, terrainQuery);
+            try {
+                if (previewShader != null) drawIsolatedTerrain(translated, arenaProjection, lightmap, fog, true);
+                else drawArenaTerrain(modelView, arenaProjection, local.scale(-1), lightmap, true);
+            } finally {
+                if (!verifiedPreview) {
+                    GL15.glEndQuery(GL15.GL_SAMPLES_PASSED);
+                    queryPending = true;
+                }
+            }
+            if (pass == PreviewPass.PROBE || !verifiedPreview) return false;
             renderArenaDisplays(translated, 0, 0, false);
+            blitColor(previewTarget, main);
             return true;
         } finally {
+            main.bindWrite(true);
+            if (stencil) GL11.glEnable(GL11.GL_STENCIL_TEST);
+            if (scissor) GL11.glEnable(GL11.GL_SCISSOR_TEST);
             RenderSystem.setProjectionMatrix(projection, sorting);
             RenderSystem.setShaderFogColor(oldFog[0], oldFog[1], oldFog[2], oldFog[3]);
             RenderSystem.setShaderFogStart(oldStart);
             RenderSystem.setShaderFogEnd(oldEnd);
             RenderSystem.setShaderFogShape(shape);
             RenderSystem.setShader(() -> previous);
+        }
+    }
+
+    private static void drawIsolatedTerrain(Matrix4f view, Matrix4f projection, int lightmap,
+                                            SolarArenaLighting.Fog fog, boolean includeHeadroom) {
+        TextureAtlas atlas = Minecraft.getInstance().getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
+        // Use the registered program directly for this pass. Do not depend on
+        // another renderer's cached active program, texture units or chunk uniforms.
+        int program = previewShader.getId();
+        int previous = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        int oldAtlas = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlas.getId());
+        GL13.glActiveTexture(GL13.GL_TEXTURE2);
+        int oldLight = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, lightmap);
+        try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            GL20.glUseProgram(program);
+            GL20.glUniform1i(GL20.glGetUniformLocation(program, "Sampler0"), 0);
+            GL20.glUniform1i(GL20.glGetUniformLocation(program, "Sampler2"), 2);
+            var matrix = stack.mallocFloat(16);
+            GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(program, "ModelViewMat"), false, view.get(matrix));
+            GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(program, "ProjMat"), false, projection.get(matrix));
+            GL20.glUniform1f(GL20.glGetUniformLocation(program, "FogStart"), fog.start());
+            GL20.glUniform1f(GL20.glGetUniformLocation(program, "FogEnd"), fog.end());
+            GL20.glUniform4f(GL20.glGetUniformLocation(program, "FogColor"), fog.red(), fog.green(), fog.blue(), 1);
+            for (int pass = 0; pass < 2; pass++) {
+                if (pass == 1) {
+                    RenderSystem.enableBlend();
+                    RenderSystem.defaultBlendFunc();
+                }
+                for (GpuBatch batch : arenaVbos) {
+                    boolean translucent = batch.type() == RenderType.translucent() || batch.type() == RenderType.tripwire();
+                    if (translucent != (pass == 1) || (!includeHeadroom && batch.headroom())) continue;
+                    batch.buffer().bind();
+                    batch.buffer().draw();
+                }
+            }
+        } finally {
+            VertexBuffer.unbind();
+            RenderSystem.disableBlend();
+            GL20.glUseProgram(previous);
+            GL13.glActiveTexture(GL13.GL_TEXTURE2);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, oldLight);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, oldAtlas);
+            GL13.glActiveTexture(active);
         }
     }
 
@@ -502,7 +1004,7 @@ public final class SolarPortalRenderer {
 
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(true);
-        RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        RenderSystem.depthFunc(shaderPack ? GL11.GL_LESS : GL11.GL_LEQUAL);
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
         drawArenaTerrain(baseModelView, projection, arenaOffset, RenderSystem.getShaderTexture(2), true);
@@ -510,23 +1012,29 @@ public final class SolarPortalRenderer {
         return true;
     }
 
-    private static void renderSeeThroughPitPortals(Minecraft mc, Camera camera, Matrix4f baseModelView, Matrix4f projection,
-                                                   Frustum frustum, float partialTick) {
-        Vec3 cam = camera.getPosition();
+    @Nullable
+    private static BlockPos nearestPit(Minecraft mc, Vec3 cam, @Nullable Frustum frustum) {
         BlockPos nearest = null;
         double bestDistSq = 48.0 * 48.0;
         int radius = SolarSanctumManager.PIT_RADIUS;
         for (BlockPos p : ACTIVE_PORTALS) {
-            if (!mc.level.isLoaded(p)) continue;
+            if (!isOpenPit(mc.level, p)) continue;
             double d2 = cam.distanceToSqr(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
             int bottom = p.getY() - SolarSanctumManager.PIT_DEPTH;
             if (d2 < bestDistSq && cam.y >= bottom
-                    && frustum.isVisible(new AABB(p.getX() - radius, bottom, p.getZ() - radius,
-                    p.getX() + radius + 1, p.getY() + 1, p.getZ() + radius + 1))) {
+                    && (frustum == null || frustum.isVisible(new AABB(p.getX() - radius, bottom, p.getZ() - radius,
+                    p.getX() + radius + 1, p.getY() + 1, p.getZ() + radius + 1)))) {
                 bestDistSq = d2;
                 nearest = p;
             }
         }
+        return nearest;
+    }
+
+    private static void renderSeeThroughPitPortals(Minecraft mc, Camera camera, Matrix4f baseModelView, Matrix4f projection,
+                                                   Frustum frustum, float partialTick) {
+        Vec3 cam = camera.getPosition();
+        BlockPos nearest = nearestPit(mc, cam, frustum);
         if (nearest == null) {
             return;
         }
@@ -649,6 +1157,12 @@ public final class SolarPortalRenderer {
 
     private static void drawArenaTerrain(Matrix4f modelView, Matrix4f projection, Vec3 offset,
                                          int lightmap, boolean includeShaftHeadroom) {
+        drawArenaTerrain(modelView, projection, offset, lightmap, includeShaftHeadroom, null);
+    }
+
+    private static int drawArenaTerrain(Matrix4f modelView, Matrix4f projection, Vec3 offset,
+                                        int lightmap, boolean includeShaftHeadroom, @Nullable RenderTarget offscreen) {
+        int worldTarget = -1;
         Minecraft mc = Minecraft.getInstance();
         int previousAtlas = RenderSystem.getShaderTexture(0);
         int previousLightmap = RenderSystem.getShaderTexture(2);
@@ -657,6 +1171,8 @@ public final class SolarPortalRenderer {
         RenderSystem.setShaderTexture(2, lightmap);
         try {
             for (RenderType type : RenderType.chunkBufferLayers()) {
+                // Only opaque and cutout surfaces belong in the pre-translucent pack pass.
+                if (shaderPack && (type == RenderType.translucent() || type == RenderType.tripwire())) continue;
                 ShaderInstance shader = terrainShader(type);
                 if (shader == null) continue;
                 // Keep all passes in the stencil target, including the transparent layer in Fabulous mode.
@@ -668,10 +1184,17 @@ public final class SolarPortalRenderer {
                 }
                 atlas.setBlurMipmap(false, type != RenderType.cutout() && mc.options.mipmapLevels().get() > 0);
                 try {
-                    shader.setDefaultUniforms(VertexFormat.Mode.QUADS, modelView, projection, mc.getWindow());
+                    Matrix4f terrainView = shader.CHUNK_OFFSET != null ? modelView : new Matrix4f(modelView)
+                            .translate((float) offset.x, (float) offset.y, (float) offset.z);
+                    shader.setDefaultUniforms(VertexFormat.Mode.QUADS, terrainView, projection, mc.getWindow());
                     // The chunk shader measures fog distance before it applies ModelViewMat.
                     if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set((float) offset.x, (float) offset.y, (float) offset.z);
                     shader.apply();
+                    if (offscreen != null) {
+                        int bound = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+                        if (type == RenderType.solid() && bound != offscreen.frameBufferId) worldTarget = bound;
+                        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, offscreen.frameBufferId);
+                    }
                     for (GpuBatch batch : arenaVbos) {
                         if (batch.type() != type || (batch.headroom() && !includeShaftHeadroom)) continue;
                         batch.buffer().bind();
@@ -689,6 +1212,7 @@ public final class SolarPortalRenderer {
             RenderSystem.setShaderTexture(0, previousAtlas);
             RenderSystem.setShaderTexture(2, previousLightmap);
         }
+        return worldTarget;
     }
 
     @Nullable
@@ -796,6 +1320,7 @@ public final class SolarPortalRenderer {
             int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
             try {
                 if (snapshot != null) snapshot.destroyBuffers();
+                snapshotLevel = null;
                 snapshot = new TextureTarget(main.viewWidth, main.viewHeight, false, Minecraft.ON_OSX);
             } finally {
                 GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
@@ -832,6 +1357,7 @@ public final class SolarPortalRenderer {
         boolean wanted = transfer != null;
         if (!wanted && !SolarSanctumManager.isInSolarSanctum(mc.level)) {
             for (BlockPos pos : ACTIVE_PORTALS) {
+                if (!isOpenPit(mc.level, pos)) continue;
                 if (pos.distToCenterSqr(mc.player.position()) < 96 * 96) {
                     wanted = true;
                     break;
@@ -856,12 +1382,14 @@ public final class SolarPortalRenderer {
 
         DimensionType dimension = SolarArenaLighting.dimension(mc);
         Biome biome = SolarArenaLighting.biome(mc);
-        var request = new MeshRequest(dimension, biome, mc.options.ambientOcclusion().get());
+        var request = new MeshRequest(dimension, biome, mc.options.ambientOcclusion().get(), SolarShaderBridge.enabled());
         if (!request.equals(meshRequest)) {
             resetPendingMesh();
             meshRequest = request;
             var renderer = mc.getBlockRenderer();
-            meshTask = CompletableFuture.supplyAsync(() -> SolarArenaMesh.build(renderer, dimension, biome), MESH_WORKER);
+            var materials = request.extendedTerrain() ? SolarShaderBridge.materials() : null;
+            meshTask = CompletableFuture.supplyAsync(
+                    () -> SolarArenaMesh.build(renderer, dimension, biome, materials), MESH_WORKER);
         }
         if (previewDisplays.isEmpty() && previewData != null
                 && (transfer != null || !SolarSanctumManager.isInSolarSanctum(mc.level))) {
@@ -893,6 +1421,7 @@ public final class SolarPortalRenderer {
                 uploadArenaBatch(batch);
             } while (System.nanoTime() < deadline);
             if (readyMesh.batches.isEmpty()) {
+                releasePreviewTarget();
                 arenaVbos.forEach(GpuBatch::close);
                 arenaVbos = List.copyOf(uploads);
                 uploads.clear();
@@ -939,7 +1468,7 @@ public final class SolarPortalRenderer {
         meshRequest = null;
     }
 
-    private record MeshRequest(DimensionType dimension, Biome biome, boolean smoothLighting) {}
+    private record MeshRequest(DimensionType dimension, Biome biome, boolean smoothLighting, boolean extendedTerrain) {}
 
     private record GpuBatch(RenderType type, boolean headroom, VertexBuffer buffer) implements AutoCloseable {
         @Override

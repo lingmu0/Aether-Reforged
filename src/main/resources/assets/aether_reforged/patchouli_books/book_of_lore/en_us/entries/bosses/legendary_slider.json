@@ -1,0 +1,18 @@
+{
+  "name": "Legendary Slider",
+  "icon": "aether_reforged:bronze_core_shard",
+  "category": "aether_reforged:bosses",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Core Mechanics",
+      "text": "$(li)Strike the dormant Slider with a $(l)Pickaxe$() to awaken it — only pickaxes deal full damage.$(li)Phase 1 features high-speed dashes, falling carved-stone pillars, ground shockwaves, and light-blue safe floor memory sequences.$(li)Deplete the $(l)Stone Armor Poise$() bar beneath its health bar to stun it."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Phase 2 & Shield Break",
+      "text": "In Phase 2 the murals turn crimson, unleashing sweeping red laser walls, rolling stones, and dense energy barrages.$(br2)When the Slider raises its invulnerability barrier and summons hovering $(l)Little Sliders$(), $(#E05252)eliminate all 7 minions$() to shatter the barrier and stun the boss immediately!"
+    }
+  ]
+}

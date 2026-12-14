@@ -171,7 +171,7 @@ public class RemasteredValkyrieQueenRenderer extends GeoEntityRenderer<Remastere
                                RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
         super.actuallyRender(poseStack, entity, model, renderType, bufferSource,
-                this.bodyOpacity > 0 ? buffer : null, isReRender, partialTick, packedLight, packedOverlay, colour);
+                buffer, isReRender, partialTick, packedLight, packedOverlay, colour);
         if (isReRender || entity.isDeadOrDying()) {
             return;
         }
@@ -270,6 +270,9 @@ public class RemasteredValkyrieQueenRenderer extends GeoEntityRenderer<Remastere
     @Override
     public void renderCubesOfBone(PoseStack poseStack, GeoBone bone, VertexConsumer buffer,
                                   int packedLight, int packedOverlay, int colour) {
+        // Keep the main animation pass alive for flash-step afterimages.
+        // A null consumer is not a supported way to hide bones in GeckoLib.
+        if (buffer == null || (!this.renderingAfterimage && this.bodyOpacity <= 0.0F)) return;
         // Hide her held lance while she physically threw it into the arena during Skill 2 (spear_boomerang)!
         if ("lance".equals(bone.getName()) && this.animatable != null && this.animatable.isLanceThrown()) {
             return;

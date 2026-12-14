@@ -95,8 +95,7 @@ public final class SilverThroneRoomPiece extends AetherTemplateStructurePiece {
             return;
         }
 
-        String room = level.getLevel().dimension().location() + "/" + this.templatePosition().asLong() + "/" + this.getRotation().name();
-        UUID queenId = arenaEntityId(room, "queen");
+        UUID queenId = queenId(level);
         Vec3 center = Vec3.atBottomCenterOf(templatePosition().offset(
                 StructureTemplate.calculateRelativePosition(placeSettings(), ARENA_CENTER)));
         if (marker.equals("Queen Throne")) {
@@ -119,7 +118,7 @@ public final class SilverThroneRoomPiece extends AetherTemplateStructurePiece {
             if (slot >= 0 && slot < ValkyrieGuardEntity.ARENA_GUARD_COUNT) {
                 ValkyrieGuardEntity guard = ModRegistries.VALKYRIE_GUARD.get().create(level.getLevel());
                 if (guard != null) {
-                    guard.setUUID(arenaEntityId(room, marker));
+                    guard.setUUID(arenaEntityId(level, marker));
                     Vec3 aisle = Vec3.atBottomCenterOf(templatePosition().offset(StructureTemplate.calculateRelativePosition(
                             placeSettings(), new BlockPos(slot % 2 == 0 ? 8 : 13, 3, LANDING_ROWS[slot / 2]))));
                     guard.assignPerch(queenId, slot, Vec3.atBottomCenterOf(pos), center, aisle);
@@ -131,7 +130,12 @@ public final class SilverThroneRoomPiece extends AetherTemplateStructurePiece {
         }
     }
 
-    private static UUID arenaEntityId(String room, String role) {
+    public UUID queenId(ServerLevelAccessor level) {
+        return arenaEntityId(level, "queen");
+    }
+
+    private UUID arenaEntityId(ServerLevelAccessor level, String role) {
+        String room = level.getLevel().dimension().location() + "/" + this.templatePosition().asLong() + "/" + this.getRotation().name();
         return UUID.nameUUIDFromBytes((room + "/" + role).getBytes(StandardCharsets.UTF_8));
     }
 }

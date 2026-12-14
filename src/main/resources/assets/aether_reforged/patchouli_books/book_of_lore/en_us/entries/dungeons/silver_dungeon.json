@@ -1,0 +1,19 @@
+{
+  "name": "Silver Acropolis",
+  "icon": "aether:angelic_stone",
+  "category": "aether_reforged:dungeons",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Grand Six-Pillar Throne Hall",
+      "text": "Soaring higher among the clouds, the remastered Silver Dungeon keeps its classic hallways while expanding the boss chamber into a spacious, flat $(l)Six-Pillar Throne Hall$().$(br2)Six unique $(l)Valkyrie Guards$() — each with two bespoke skills — perch atop the six pillars flanking the Queen's elevated throne."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:silver_dungeon_key",
+      "title": "No Medal Grind Required",
+      "text": "Right-click the Valkyrie Queen to start the honor gauntlet immediately: pairs of Valkyrie Guards leap down two at a time (each dropping Victory Medals). Once all six fall, speak to the Queen again to begin the duel."
+    }
+  ]
+}

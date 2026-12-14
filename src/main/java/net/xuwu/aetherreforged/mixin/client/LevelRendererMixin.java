@@ -50,7 +50,7 @@ abstract class LevelRendererMixin {
         Minecraft mc = Minecraft.getInstance();
         // The existing Fabulous targets still refer to the same main target and window.
         // Retain them only during setLevel, before the destination player is installed.
-        if (!(mc.screen instanceof SeamlessSolarTransferScreen)
+        if ((mc.screen != null && !(mc.screen instanceof SeamlessSolarTransferScreen))
                 || mc.player == null || mc.player.level() == mc.level
                 || !SolarPortalRenderer.isDestinationHandoffActive(mc)) return true;
         RenderTarget translucent = renderer.getTranslucentTarget();

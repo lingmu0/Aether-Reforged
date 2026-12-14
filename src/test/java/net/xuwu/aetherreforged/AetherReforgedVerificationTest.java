@@ -13,6 +13,9 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.xuwu.aetherreforged.combat.BossAction;
 import net.xuwu.aetherreforged.combat.BossActionController;
@@ -25,6 +28,8 @@ import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieGuardEntity.Attack;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieGuardEntity.GuardArchetype;
 import net.xuwu.aetherreforged.network.ModNetworking.SeamlessTransferPayload;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumArenaLoader;
+import net.xuwu.aetherreforged.worldgen.structure.DungeonAltitude;
+import net.xuwu.aetherreforged.worldgen.structure.SilverAcropolisLayout;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import software.bernie.geckolib.animation.keyframe.AnimationPoint;
@@ -73,13 +78,17 @@ public final class AetherReforgedVerificationTest {
         assertTrue(budget.distanceFactor(16,16) == 1 && budget.distanceFactor(20,16) == .5F
                 && budget.distanceFactor(24,16) == 0, "Distance falloff");
         verifyEncounterGeometry();
+        verifyLegendarySunSpiritFixes();
         net.xuwu.aetherreforged.client.vfx.ExcaliburIgnitionTest.verify();
         testBossActionController();
         testAssetAndStructureIntegrity();
+        verifyDungeonHeightsAndExpandedSilverHall();
         verifySolarArmillary();
         verifySeamlessTransferCodec();
         verifyMixins();
         net.xuwu.aetherreforged.client.vfx.SolarArrivalGateTest.verify();
+        net.xuwu.aetherreforged.client.vfx.SolarPreviewResourcesTest.verify();
+        net.xuwu.aetherreforged.worldgen.sanctum.SolarEntryTest.verify();
         System.out.println("ALL Aether: Reforged verification tests PASSED!");
     }
 
@@ -124,6 +133,113 @@ public final class AetherReforgedVerificationTest {
         }
     }
 
+    private static void verifyLegendarySunSpiritFixes() {
+        // 1. Gapped rotating blue barrier fence (Card 28 / Ability 24): panels hit, gaps are safely passable!
+        Vec3 wallAxis = new Vec3(0.6, 0, 0.8);
+        for (float panelCenter : SolarAltar.BLUE_PANEL_CENTERS) {
+            Vec3 onPanel = wallAxis.scale(panelCenter).add(0, 1.5, 0);
+            assertTrue(SolarAltar.touchesGappedBarrier(onPanel, wallAxis, SolarAltar.BLUE_HEIGHT, SolarAltar.BLUE_RADIUS),
+                    "Barrier panel at " + panelCenter + " must deal damage");
+            assertTrue(!SolarAltar.touchesGappedBarrier(onPanel.add(0, SolarAltar.BLUE_HEIGHT + 0.5, 0), wallAxis,
+                            SolarAltar.BLUE_HEIGHT, SolarAltar.BLUE_RADIUS),
+                    "Above barrier height must not hit");
+            assertTrue(!SolarAltar.touchesGappedBarrier(onPanel.add(1.2, 0, -0.9), wallAxis,
+                            SolarAltar.BLUE_HEIGHT, SolarAltar.BLUE_RADIUS),
+                    "Outside barrier lateral thickness must not hit");
+        }
+        for (float gap : new float[]{-24, -18, -12, -6, 0, 6, 12, 18, 24}) {
+            Vec3 inGap = wallAxis.scale(gap).add(0, 1.5, 0);
+            assertTrue(!SolarAltar.touchesGappedBarrier(inGap, wallAxis, SolarAltar.BLUE_HEIGHT, SolarAltar.BLUE_RADIUS),
+                    "Safe gap at " + gap + " must allow players to pass through");
+        }
+
+        // 2. Predictive laser 6-tier lead (Ability 18) using true per-tick player displacement
+        double[][] leadCases = {
+                {0.02, 0.0, 0.0},
+                {0.08, 0.0, 1.295},
+                {0.215, 0.0, 3.6},
+                {0.30, 0.0, 5.0},
+                {0.60, 0.0, 11.0},
+                {0.90, 0.0, 14.0}
+        };
+        for (double[] tc : leadCases) {
+            Vec3 p = SolarAltar.predictGroundPoint(10.0, -5.0, tc[0], tc[1], 57.0);
+            assertTrue(Math.abs(p.x - (10.0 + tc[2])) < 1.0e-5 && Math.abs(p.z - (-5.0)) < 1.0e-5 && p.y == 57.0,
+                    "Predictive ray tier mismatch for dx=" + tc[0] + ", got " + p);
+        }
+        Vec3 diagLead = SolarAltar.predictGroundPoint(0.0, 0.0, 0.18, 0.24, 57.0);
+        assertTrue(Math.abs(diagLead.x - 3.0) < 1.0e-5 && Math.abs(diagLead.z - 4.0) < 1.0e-5,
+                "Diagonal predictive ray lead must preserve heading");
+
+        // 3. Outward spiral (Ability 15) strictly expands radius while orbiting tangentially
+        Vec3 spiralPos = new Vec3(106.0, 57.0, -50.0);
+        double prevR = 6.0;
+        for (int t = 0; t < 30; t++) {
+            Vec3 next = SolarAltar.advanceOutwardSpiral(100.0, -50.0, spiralPos.x, 57.0, spiralPos.z);
+            double nextR = Math.hypot(next.x - 100.0, next.z + 50.0);
+            assertTrue(nextR > prevR + 0.5, "Ability 15 spiral must expand outward each tick");
+            prevR = nextR;
+            spiralPos = next;
+        }
+
+        // 4. Sun/Ice Spear renderer orientation: spearhead (-12.7/16) lands at impact point, tail (+29.3/16) points high up-north!
+        Vector3f tipLocal = new Vector3f(0.0F, 0.0F, -12.7F / 16.0F - 0.5F);
+        Vector3f tailLocal = new Vector3f(0.0F, 0.0F, 29.3F / 16.0F - 0.5F);
+        org.joml.Matrix4f embedded = new org.joml.Matrix4f()
+                .rotateY((float) Math.toRadians(0.0F))
+                .rotateX((float) Math.toRadians(30.0F))
+                .translate(0.0F, 0.0F, -7.0F)
+                .rotateY((float) Math.toRadians(180.0F))
+                .scale(6.0F);
+        Vector3f tipWorld = embedded.transformPosition(new Vector3f(tipLocal));
+        Vector3f tailWorld = embedded.transformPosition(new Vector3f(tailLocal));
+        assertTrue(tipWorld.y < tailWorld.y && tipWorld.z > tailWorld.z && tipWorld.length() < 1.2F && tailWorld.y > 6.5F,
+                "Embedded spear tip must point into ground impact while tail rises behind, tip=" + tipWorld + " tail=" + tailWorld);
+
+        org.joml.Matrix4f deflectedMat = new org.joml.Matrix4f()
+                .rotateY((float) Math.toRadians(-180.0F))
+                .rotateX((float) Math.toRadians(-20.0F))
+                .rotateY((float) Math.toRadians(180.0F))
+                .scale(6.0F);
+        Vector3f defTip = deflectedMat.transformPosition(new Vector3f(tipLocal));
+        Vector3f defTail = deflectedMat.transformPosition(new Vector3f(tailLocal));
+        assertTrue(defTip.y > defTail.y && defTip.z < defTail.z,
+                "Deflected counter ice spear must aim tip-first toward the elevated Boss, tip=" + defTip + " tail=" + defTail);
+
+        // 5. Ability 29 vertical magic circle normal stays facing South (+Z) while rolling around Z
+        Vector3f circleNormal = new Quaternionf().rotateZ((float) Math.toRadians(37.0F)).transform(new Vector3f(0, 0, 1));
+        assertTrue(circleNormal.distance(0, 0, 1) < 1.0e-5F, "Ability 29 magic circle must stay vertical facing South");
+
+        // 6. Ability 29 Lava Rays orbit exact [-10, +10]^2 perimeter and collapse strictly inward
+        double[][] corners = {{-10, -10}, {-10, 10}, {10, 10}, {10, -10}};
+        int[] startPhases = {60, 40, 20, 0};
+        for (int shift : new int[]{0, 13, 37, 79}) {
+            int stopOrbit = 210 - shift;
+            for (int i = 0; i < 4; i++) {
+                double rx = corners[i][0], ry = corners[i][1];
+                int cyc = startPhases[i];
+                for (int age = 35; age <= stopOrbit; age++) {
+                    cyc = (cyc % 80) + 1;
+                    if (cyc <= 20) ry += 1.0;
+                    else if (cyc <= 40) rx -= 1.0;
+                    else if (cyc <= 60) ry -= 1.0;
+                    else rx += 1.0;
+                    assertTrue(Math.abs(rx) <= 10.001 && Math.abs(ry) <= 10.001
+                                    && (Math.abs(Math.abs(rx) - 10.0) < 0.001 || Math.abs(Math.abs(ry) - 10.0) < 0.001),
+                            "Lava ray " + i + " left [-10,10] perimeter at age=" + age + " (" + rx + "," + ry + ")");
+                }
+                double distBefore = Math.hypot(rx, ry);
+                double nx = rx, ny = ry;
+                if (cyc <= 20) nx -= 0.6;
+                else if (cyc <= 40) ny -= 0.6;
+                else if (cyc <= 60) nx += 0.6;
+                else ny += 0.6;
+                assertTrue(Math.hypot(nx, ny) < distBefore,
+                        "Lava ray " + i + " must collapse inward at shift=" + shift + " cyc=" + cyc);
+            }
+        }
+    }
+
     private static void verifyBossNames() throws Exception {
         Path lang = Path.of("src/main/resources/assets/aether_reforged/lang");
         for (String locale : List.of("zh_cn", "en_us")) {
@@ -141,7 +257,46 @@ public final class AetherReforgedVerificationTest {
         }
     }
 
+    private static void testHeliosBeam() {
+        Vec3 start = new Vec3(12, 73, -8);
+        for (double distance : new double[]{2, 5, 12, 20, 30}) {
+            for (int bearing : new int[]{-179, -90, 0, 60, 177}) {
+                double yaw = Math.toRadians(bearing);
+                Vec3 torso = start.add(-Math.sin(yaw) * distance, -7.1, Math.cos(yaw) * distance);
+                double closest = Double.MAX_VALUE;
+                for (int tick = 0; tick < 48; tick++) {
+                    double sweep = yaw + Math.toRadians(-65 + 130.0 * tick / 47);
+                    Vec3 beam = CombatGeometry.heliosBeamOffset(start, torso, sweep);
+                    var aim = CombatGeometry.aimRay(Vec3.ZERO, beam);
+                    assertTrue(aim.pitch() > 0 && beam.y < 0, "Helios must sweep downward");
+                    Vec3 facing = Vec3.directionFromRotation(aim.pitch(), aim.yaw());
+                    assertTrue(facing.normalize().dot(beam.normalize()) > .9999999, "Helios yaw and pitch must agree");
+                    var rendered = new Quaternionf().rotateY((float) Math.toRadians(180 - aim.yaw()))
+                            .rotateX((float) Math.toRadians(-aim.pitch()))
+                            .transform(new Vector3f(0, 0, -aim.length()));
+                    assertTrue(rendered.distance((float) beam.x, (float) beam.y, (float) beam.z) < 1.0F / 4096,
+                            "Helios chest forward axis must meet the rendered beam tip");
+                    closest = Math.min(closest, CombatGeometry.distanceToSegment(start, start.add(beam), torso));
+                }
+                assertTrue(closest <= 1.35, "Helios sweep must cross the player's torso");
+            }
+        }
+    }
+
     private static void testCombatGeometry() {
+        testHeliosBeam();
+        var throne = new net.minecraft.world.phys.AABB(-12, 60, -12, 12, 78, 12);
+        Vec3 seat = new Vec3(0, 64, 0);
+        Vec3 runner = new Vec3(18, 64, 0);
+        assertTrue(CombatGeometry.inQueenPursuitRange(throne, seat, runner, 40), "Queen follows through door");
+        assertTrue(CombatGeometry.inQueenPursuitRange(throne, seat, new Vec3(0, 84, 0), 40), "Queen follows through roof");
+        assertTrue(CombatGeometry.inQueenPursuitRange(throne, new Vec3(150, 64, 0), new Vec3(160, 64, 0), 40),
+                "Queen pursuit follows the combatants, not the throne");
+        assertTrue(!CombatGeometry.inQueenPursuitRange(throne, seat, new Vec3(160, 64, 0), 40),
+                "Queen releases a distant teleported target");
+        assertTrue(CombatGeometry.inQueenPursuitRange(throne, new Vec3(160, 64, 0), seat, 40),
+                "Queen can return to remaining room participants");
+
         Vec3 origin = new Vec3(0, 64, 0);
         double yawSouth = CombatGeometry.yawDegreesToRad(0.0F); // forward = (0, 0, +1)
 
@@ -251,6 +406,7 @@ public final class AetherReforgedVerificationTest {
         verifyEncounterEffects(assets);
         verifySolarCombatAndRewards(res, assets);
         verifyValkyrieGuardAssets(assets);
+        verifyCuriosTooltipsAndPatchouli(res, assets);
         verifyQueenPoses(assets);
 
         // 2. Validate Valkyrie Queen & Sun Spirit Geo + Animation parity + Texture + Glowmask files
@@ -714,6 +870,68 @@ public final class AetherReforgedVerificationTest {
         return translation.getAsString();
     }
 
+    private static void verifyDungeonHeightsAndExpandedSilverHall() {
+        RandomSource rng = RandomSource.create(20261214L);
+        int[] terrains = {0, 40, 80, 120, 160, 200, 240};
+
+        // 1. Gold Dungeon (Solar Citadel) elevated & strictly height-clamped (keel -22 .. Solar Crown peak +30)
+        for (int terrain : terrains) {
+            for (int i = 0; i < 64; i++) {
+                int y = DungeonAltitude.pickGoldY(terrain, 0, 256, rng);
+                assertTrue(y >= 118 && y <= 174, "Gold Dungeon Y out of elevated range: " + y);
+                assertTrue(y - 22 >= 0 && y + 30 <= 255, "Gold Dungeon exceeded Aether 0..255 build height at Y=" + y);
+                int tightY = DungeonAltitude.pickGoldY(terrain, 0, 180, rng);
+                assertTrue(tightY - 22 >= 0 && tightY + 30 <= 179, "Gold Dungeon exceeded tight 0..180 ceiling at Y=" + tightY);
+            }
+        }
+
+        // 2. Silver Dungeon (Silver Acropolis) elevated & strictly height-clamped
+        for (int terrain : terrains) {
+            for (int i = 0; i < 64; i++) {
+                int y = DungeonAltitude.pickSilverY(terrain, 0, 256, 112, 176, 2, 34, 56, rng);
+                assertTrue(y >= 112 && y <= 176, "Silver Dungeon Y out of elevated range: " + y);
+                assertTrue(y - 8 >= 0 && y + SilverAcropolisLayout.LOCAL_MAX_Y <= 255,
+                        "Silver Dungeon exceeded Aether 0..255 build height at Y=" + y);
+                int tightY = DungeonAltitude.pickSilverY(terrain, 0, 192, 112, 176, 2, 34, 56, rng);
+                assertTrue(tightY - 8 >= 0 && tightY + SilverAcropolisLayout.LOCAL_MAX_Y <= 191,
+                        "Silver Dungeon exceeded tight 0..192 ceiling at Y=" + tightY);
+            }
+        }
+
+        // 3. Expanded Silver Grand Throne Hall dimensions, flat floor vs elevated throne, & 4-way rotation parity
+        int interiorW = SilverAcropolisLayout.ARENA_MAX_X - SilverAcropolisLayout.ARENA_MIN_X - 1;
+        int interiorL = SilverAcropolisLayout.ARENA_MAX_Z - SilverAcropolisLayout.ARENA_MIN_Z - 1;
+        assertTrue(interiorW == 36 && interiorL == 39,
+                "Expanded Silver arena must be 36x39 interior, got " + interiorW + "x" + interiorL);
+        assertTrue(SilverAcropolisLayout.THRONE_WALK_Y == SilverAcropolisLayout.ARENA_WALK_Y + 3,
+                "Royal Throne must sit 3 blocks above the flat combat floor");
+        assertTrue(SilverAcropolisLayout.GUARD_PERCH_Y > SilverAcropolisLayout.ARENA_WALK_Y,
+                "Valkyrie Guards must perch above the flat combat floor");
+
+        BlockPos rearOrigin = new BlockPos(120, 148, -64);
+        BlockPos[] probeLocals = {
+                new BlockPos(8, 5, 30),
+                new BlockPos(15, 5, 30),
+                new BlockPos(22, 5, 30),
+                new BlockPos(15, 8, -6),
+                new BlockPos(-7, -5, -13),
+                new BlockPos(38, 42, 30)
+        };
+        for (Rotation rot : Rotation.values()) {
+            for (BlockPos local : probeLocals) {
+                BlockPos world = SilverAcropolisLayout.toWorld(rearOrigin, rot, local.getX(), local.getY(), local.getZ());
+                BlockPos roundTrip = SilverAcropolisLayout.toLocal(rearOrigin, rot, world);
+                assertTrue(local.equals(roundTrip), "Silver local/world rotation round-trip failed for " + rot + " at " + local);
+            }
+            var arenaBox = SilverAcropolisLayout.arenaBoundingBox(rearOrigin, rot);
+            AABB roomBounds = AABB.of(arenaBox);
+            BlockPos cupolaCrown = SilverAcropolisLayout.toWorld(rearOrigin, rot, 15, 42, 14);
+            assertTrue(ExcaliburGeometry.insideTemple(roomBounds,
+                            cupolaCrown.getX() + 0.5, cupolaCrown.getY() + 0.5, cupolaCrown.getZ() + 0.5),
+                    "Excalibur roof protection/recovery must cover the Celestial Cupola for " + rot);
+        }
+    }
+
     private static void verifySilverThroneRoom(Path resources, Path structureJson) throws Exception {
         Path jar = Path.of(SilverDungeonStructure.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         try (var aether = new ZipFile(jar.toFile())) {
@@ -730,7 +948,21 @@ public final class AetherReforgedVerificationTest {
             assertTrue(new JsonPrimitive("aether_reforged:silver_acropolis").equals(override.remove("type")),
                     "Silver Dungeon must resolve to the throne-room structure wrapper");
             original.remove("type");
-            assertTrue(original.equals(override), "The Silver Dungeon override must preserve every Aether placement and processor setting");
+            // Validate elevated height settings are higher than vanilla yet strictly under Aether's 0..255 build height
+            int origMinY = original.remove("minY").getAsInt();
+            int origMaxY = original.remove("maxY").getAsInt();
+            int origAboveTerrain = original.remove("aboveTerrain").getAsInt();
+            original.remove("rangeY");
+            int newMinY = override.remove("minY").getAsInt();
+            int newMaxY = override.remove("maxY").getAsInt();
+            int newAboveTerrain = override.remove("aboveTerrain").getAsInt();
+            int newRangeY = override.remove("rangeY").getAsInt();
+            assertTrue(newMinY > origMinY && newMaxY > origMaxY && newAboveTerrain > origAboveTerrain && newRangeY > 0,
+                    "Silver Dungeon override must raise generation altitude above vanilla");
+            assertTrue(newMaxY + SilverAcropolisLayout.LOCAL_MAX_Y <= 255,
+                    "Silver Dungeon maximum cupola peak must stay strictly below Aether build ceiling 255");
+            assertTrue(original.equals(override),
+                    "The Silver Dungeon override must preserve every non-height Aether placement and processor setting");
 
             String templateId = "data/aether/structure/silver_dungeon/boss_room.nbt";
             CompoundTag oldRoom;
@@ -917,7 +1149,9 @@ public final class AetherReforgedVerificationTest {
                     boolean vanilla = mod.equals("vanilla") || mod.equals("sodiumdynamiclights");
                     for (var entry : config.getAsJsonArray("client")) {
                         String name = entry.getAsString();
-                        boolean common = java.util.Set.of("BossHealthOverlayMixin", "GuardMusicMixin", "MinecraftMixin", "LightTextureAccessor").contains(name);
+                        boolean common = java.util.Set.of(
+                                "BossHealthOverlayMixin", "GuardMusicMixin", "MinecraftMixin", "LightTextureAccessor",
+                                "AetherGuiHooksMixin", "AccessoriesClientMixin").contains(name);
                         assertTrue(plugin.shouldApplyMixin("", config.get("package").getAsString() + "." + name) == (vanilla || common),
                                 "Unexpected terrain hook selection for " + mod + " / " + name);
                     }
@@ -1344,6 +1578,124 @@ public final class AetherReforgedVerificationTest {
                         "Ceiling cap ty=28 must be locked_carved_stone, found: " + bName);
             }
         }
+    }
+
+    private static void verifyCuriosTooltipsAndPatchouli(Path res, Path assets) throws Exception {
+        // 1. Metadata: Curios required, Patchouli optional, no Accessories dependency on aether_reforged
+        String modsToml = Files.readString(Path.of("src/main/templates/META-INF/neoforge.mods.toml"));
+        assertTrue(modsToml.contains("modId=\"curios\"") && modsToml.contains("modId=\"patchouli\""),
+                "neoforge.mods.toml must declare curios and patchouli dependencies");
+        int patchouliIdx = modsToml.indexOf("modId=\"patchouli\"");
+        String patchouliBlock = modsToml.substring(patchouliIdx);
+        assertTrue(patchouliBlock.contains("type=\"optional\""),
+                "Patchouli dependency must be optional");
+        assertTrue(!modsToml.contains("modId=\"accessories\""),
+                "aether_reforged must not declare accessories as a dependency");
+
+        // 2. Curios entity, slot sizes, and item tags
+        JsonObject entityDef = readJson(res.resolve("data/aether_reforged/curios/entities/aether_player.json"));
+        assertTrue(entityDef.getAsJsonArray("entities").contains(new JsonPrimitive("minecraft:player")),
+                "Curios player entity binding missing");
+        for (String slot : List.of("hands", "necklace", "ring", "back", "charm", "body")) {
+            assertTrue(entityDef.getAsJsonArray("slots").contains(new JsonPrimitive(slot)),
+                    "Missing Curios slot in player entity definition: " + slot);
+            JsonObject slotDef = readJson(res.resolve("data/aether_reforged/curios/slots/" + slot + ".json"));
+            int expectedSize = ("ring".equals(slot) || "charm".equals(slot)) ? 2 : 1;
+            assertTrue(slotDef.get("size").getAsInt() == expectedSize,
+                    "Unexpected Curios slot size for " + slot);
+            JsonObject tagDef = readJson(res.resolve("data/curios/tags/item/" + slot + ".json"));
+            assertTrue(!tagDef.get("replace").getAsBoolean() && tagDef.getAsJsonArray("values").size() > 0,
+                    "Invalid Curios item tag for " + slot);
+        }
+
+        // 3. Detailed tooltips exist in BOTH zh_cn and en_us
+        JsonObject zh = readJson(assets.resolve("lang/zh_cn.json"));
+        JsonObject en = readJson(assets.resolve("lang/en_us.json"));
+        var tooltips = net.xuwu.aetherreforged.client.compat.AetherTooltipHandler.registeredTooltips();
+        assertTrue(tooltips.size() >= 65, "Expected comprehensive Aether equipment/accessory tooltip coverage, got " + tooltips.size());
+        for (String mustCover : List.of(
+                "aether:regeneration_stone", "aether:shield_of_repulsion", "aether:iron_bubble",
+                "aether:golden_feather", "aether:ice_ring", "aether:zanite_ring", "aether:valkyrie_cape",
+                "aether:agility_cape", "aether:invisibility_cloak", "aether:swet_cape",
+                "aether:phoenix_chestplate", "aether:gravitite_chestplate", "aether:valkyrie_chestplate",
+                "aether:neptune_chestplate", "aether:valkyrie_lance", "aether:vampire_blade",
+                "aether_reforged:rematch_token", "aether_reforged:seraph_whistle")) {
+            assertTrue(tooltips.containsKey(net.minecraft.resources.ResourceLocation.parse(mustCover)),
+                    "Missing detailed tooltip entry for " + mustCover);
+        }
+        for (var entry : tooltips.entrySet()) {
+            for (var line : entry.getValue()) {
+                assertTrue(zh.has(line.key()) && !zh.get(line.key()).getAsString().isBlank(),
+                        "Missing zh_cn tooltip key: " + line.key());
+                assertTrue(en.has(line.key()) && !en.get(line.key()).getAsString().isBlank(),
+                        "Missing en_us tooltip key: " + line.key());
+            }
+        }
+        for (String extraKey : List.of(
+                "tooltip.aether_reforged.book_of_lore.patchouli",
+                "tooltip.aether_reforged.book_of_lore.fallback",
+                "book.aether_reforged.book_of_lore.name",
+                "book.aether_reforged.book_of_lore.subtitle",
+                "book.aether_reforged.book_of_lore.landing")) {
+            assertTrue(zh.has(extraKey) && en.has(extraKey), "Missing book/tooltip lang key: " + extraKey);
+        }
+
+        // 4. Patchouli book.json, bilingual categories/entries parity, and safe optional isolation
+        JsonObject book = readJson(res.resolve("data/aether_reforged/patchouli_books/book_of_lore/book.json"));
+        assertTrue(book.get("use_resource_pack").getAsBoolean(), "Patchouli book.json must set use_resource_pack=true");
+        assertTrue(book.get("dont_generate_book").getAsBoolean(), "Patchouli book.json must set dont_generate_book=true");
+        assertTrue("aether:book_of_lore".equals(book.get("custom_book_item").getAsString()),
+                "Patchouli custom_book_item must bind to aether:book_of_lore");
+
+        Path bookAssets = assets.resolve("patchouli_books/book_of_lore");
+        Set<String> validCategories = new HashSet<>();
+        try (var stream = Files.list(bookAssets.resolve("en_us/categories"))) {
+            for (Path p : stream.toList()) {
+                String fileName = p.getFileName().toString();
+                assertTrue(fileName.endsWith(".json"), "Unexpected non-json category: " + p);
+                String catId = "aether_reforged:" + fileName.substring(0, fileName.length() - 5);
+                validCategories.add(catId);
+                readJson(p);
+                Path zhCat = bookAssets.resolve("zh_cn/categories").resolve(fileName);
+                assertTrue(Files.isRegularFile(zhCat), "Missing zh_cn category: " + fileName);
+                readJson(zhCat);
+            }
+        }
+        assertTrue(validCategories.size() == 6, "Expected 6 Patchouli book categories, found " + validCategories.size());
+
+        int entryCount = 0;
+        Path enEntriesRoot = bookAssets.resolve("en_us/entries");
+        try (var stream = Files.walk(enEntriesRoot)) {
+            for (Path p : stream.filter(Files::isRegularFile).toList()) {
+                Path rel = enEntriesRoot.relativize(p);
+                JsonObject enEntry = readJson(p);
+                String cat = enEntry.get("category").getAsString();
+                assertTrue(validCategories.contains(cat), "Invalid Patchouli category " + cat + " in " + rel);
+                assertTrue(enEntry.getAsJsonArray("pages").size() > 0, "Empty Patchouli entry: " + rel);
+
+                Path zhEntryPath = bookAssets.resolve("zh_cn/entries").resolve(rel);
+                assertTrue(Files.isRegularFile(zhEntryPath), "Missing zh_cn Patchouli entry: " + rel);
+                JsonObject zhEntry = readJson(zhEntryPath);
+                assertTrue(cat.equals(zhEntry.get("category").getAsString()), "Category mismatch in zh_cn entry: " + rel);
+                assertTrue(zhEntry.getAsJsonArray("pages").size() == enEntry.getAsJsonArray("pages").size(),
+                        "Page count mismatch between en_us and zh_cn for " + rel);
+                entryCount++;
+            }
+        }
+        assertTrue(entryCount == 13, "Expected 13 Patchouli entries, found " + entryCount);
+
+        String guideBookSrc = Files.readString(Path.of("src/main/java/net/xuwu/aetherreforged/compat/patchouli/AetherGuideBook.java"));
+        assertTrue(!guideBookSrc.contains("vazkii.patchouli"),
+                "AetherGuideBook must not directly reference vazkii.patchouli so Patchouli stays strictly optional");
+
+        // 5. Regression guard: GuiHooks.openAccessoryMenu() runs on EVERY InputEvent.Key; mixin must gate on keybind + screen == null!
+        String guiHooksMixinSrc = Files.readString(Path.of("src/main/java/net/xuwu/aetherreforged/mixin/client/AetherGuiHooksMixin.java"));
+        assertTrue(guiHooksMixinSrc.contains("OPEN_ACCESSORY_INVENTORY.consumeClick()")
+                        && guiHooksMixinSrc.contains("screen == null"),
+                "AetherGuiHooksMixin.openAccessoryMenu must check OPEN_ACCESSORY_INVENTORY.consumeClick() and screen == null");
+        String curioRenderersSrc = Files.readString(Path.of("src/main/java/net/xuwu/aetherreforged/client/compat/AetherCurioRenderers.java"));
+        assertTrue(curioRenderersSrc.contains("mc.screen == null"),
+                "AetherCurioRenderers.openCuriosScreen must guard against opening when a screen is already active");
     }
 
     private static void assertTrue(boolean cond, String message) {

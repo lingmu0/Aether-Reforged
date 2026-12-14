@@ -1,0 +1,31 @@
+{
+  "name": "核心矿物与功能方块",
+  "icon": "aether:altar",
+  "category": "aether_reforged:getting_started",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "天境三大核心矿物",
+      "text": "$(li)$(#E6B800)神能矿（Ambrosium）$()：最常见的发光矿物，既是神能火把材料，也是$(l)祭坛$()的充能燃料。$(li)$(#994CFF)紫晶矿（Zanite）$()：用于制作紫晶装备、工具与饰品；装备耐久越低，其属性加成反而越高。$(li)$(#D955A6)重力矿（Gravitite）$()：最稀有的天境矿物，原矿悬空会向上浮起，需在$(l)祭坛$()附魔为附魔重力矿块后锻造。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:altar",
+      "title": "神能祭坛",
+      "text": "消耗$(l)神能碎片$()为物品注能：可将重力矿附魔、将圣石转化为回血用的$(l)治疗石$()、修复天境工具与护甲，或制作附魔飞镖与附魔浆果。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:freezer",
+      "title": "冷冻机",
+      "text": "以$(l)冰石$()（或寒冰饰品）为燃料，将水桶/岩浆桶冻结，或将冷云、金戒指、金吊坠冷冻制作成$(l)寒冰戒指$()与$(l)寒冰吊坠$()。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:incubator",
+      "title": "孵化器",
+      "text": "以$(l)神能火把$()为燃料孵化各种$(l)恐鸟蛋$()（蓝/白/黑恐鸟），驯服后可用鞍骑乘实现多段空中跳跃。"
+    }
+  ]
+}

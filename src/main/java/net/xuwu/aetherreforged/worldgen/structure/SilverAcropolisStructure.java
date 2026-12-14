@@ -1,13 +1,16 @@
 package net.xuwu.aetherreforged.worldgen.structure;
 
+import com.aetherteam.aether.block.AetherBlockStateProperties;
 import com.aetherteam.aether.block.AetherBlocks;
 import com.aetherteam.aether.entity.AetherEntityTypes;
 import com.aetherteam.aether.entity.monster.dungeon.Valkyrie;
 import com.aetherteam.aether.item.AetherItems;
 import com.aetherteam.aether.loot.AetherLoot;
 import com.aetherteam.aether.world.structure.SilverDungeonStructure;
-import com.aetherteam.aether.world.structurepiece.silverdungeon.SilverBossRoom;
+import com.aetherteam.aether.world.structurepiece.LargeAercloudChunk;
+import com.aetherteam.aether.world.structurepiece.silverdungeon.SilverDungeonBuilder;
 import com.aetherteam.aether.world.structurepiece.silverdungeon.SilverProcessorSettings;
+import com.aetherteam.aether.world.structurepiece.silverdungeon.SilverTemplePiece;
 import com.aetherteam.nitrogen.entity.BossRoomTracker;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -23,25 +26,42 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.WorldgenRandom;
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.xuwu.aetherreforged.core.ModRegistries;
 import net.xuwu.aetherreforged.entity.valkyrie.RemasteredValkyrieQueenEntity;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
-/** Uses Aether's Silver Dungeon generator and substitutes its throne room at the original position and rotation. */
+/**
+ * Remastered Silver Dungeon ("Silver Acropolis") replacing aether:silver_dungeon.
+ * Generates at an elevated sky altitude strictly clamped inside the dimension height limit,
+ * preserves Aether's classic 3x3x3 front labyrinth rooms, upgrades the temple exterior into a
+ * grand Parthenon-Basilica with a Celestial Glass Cupola, and replaces the boss chamber with an
+ * expanded 36x39 completely flat battle hall crowned by a 3-tier elevated Valkyrie Queen throne.
+ */
 public class SilverAcropolisStructure extends Structure {
     public static final MapCodec<SilverAcropolisStructure> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             settingsCodec(instance),
@@ -73,18 +93,132 @@ public class SilverAcropolisStructure extends Structure {
         this.original = new SilverDungeonStructure(settings, maxY, belowTerrain, aboveTerrain, minY, rangeY, processors);
     }
 
+    /**
+     * Picks an elevated sky generation Y for the Silver Acropolis while strictly respecting
+     * both bottom (cloud bed + keel) and top (cupola finial at originY + 42) dimension bounds.
+     */
+    public static int pickGenerationY(int terrainY, int minBuildY, int maxBuildY,
+                                      int minY, int maxY, int belowTerrain, int aboveTerrain, int rangeY,
+                                      RandomSource random) {
+        return DungeonAltitude.pickSilverY(terrainY, minBuildY, maxBuildY, minY, maxY, belowTerrain, aboveTerrain, rangeY, random);
+    }
+
     @Override
     protected Optional<GenerationStub> findGenerationPoint(GenerationContext context) {
-        return original.findGenerationPoint(context).map(stub -> new GenerationStub(stub.position(), builder -> {
-            for (StructurePiece piece : stub.getPiecesBuilder().build().pieces()) {
-                if (piece instanceof SilverBossRoom bossRoom) {
-                    builder.addPiece(new SilverThroneRoomPiece(context.structureTemplateManager(),
-                            bossRoom.templatePosition(), bossRoom.getRotation(), this.processors.bossSettings()));
-                } else {
-                    builder.addPiece(piece);
+        ChunkGenerator generator = context.chunkGenerator();
+        int blockX = context.chunkPos().getMiddleBlockX();
+        int blockZ = context.chunkPos().getMiddleBlockZ();
+        int terrainY = generator.getBaseHeight(blockX, blockZ, Heightmap.Types.WORLD_SURFACE_WG,
+                context.heightAccessor(), context.randomState());
+        int y = pickGenerationY(
+                terrainY,
+                context.heightAccessor().getMinBuildHeight(),
+                context.heightAccessor().getMaxBuildHeight(),
+                this.minY,
+                this.maxY,
+                this.belowTerrain,
+                this.aboveTerrain,
+                this.rangeY,
+                context.random()
+        );
+        BlockPos origin = new BlockPos(blockX, y, blockZ);
+        return Optional.of(new GenerationStub(origin, builder -> generatePieces(builder, context, origin)));
+    }
+
+    private void generatePieces(StructurePiecesBuilder builder, GenerationContext context, BlockPos origin) {
+        WorldgenRandom random = context.random();
+        Rotation rotation = Rotation.getRandom(random);
+        Direction direction = rotation.rotate(Direction.SOUTH);
+        StructureTemplateManager templates = context.structureTemplateManager();
+
+        BlockPos rearOrigin = origin
+                .relative(rotation.rotate(Direction.NORTH), 54)
+                .relative(rotation.rotate(Direction.WEST), 15);
+        BlockPos skeletonPos = rearOrigin.offset(new BlockPos(0, 0, 31).rotate(rotation));
+
+        // 1. Expanded Acropolis Cloud Bed cradling the enlarged Basilica & forecourt
+        buildExpandedCloudBed(builder, random, rearOrigin, rotation, direction);
+
+        // 2. Vanilla Silver Dungeon front labyrinth shell (skeleton.nbt) + 3x3x3 room maze
+        builder.addPiece(new SilverTemplePiece(templates, "skeleton", skeletonPos, rotation, this.processors.roomSettings()));
+
+        StructurePiecesBuilder mazeBuilder = new StructurePiecesBuilder();
+        SilverDungeonBuilder dungeonGrid = new SilverDungeonBuilder(random, 3, 3, 3, this.processors);
+        dungeonGrid.assembleDungeon(mazeBuilder, templates, skeletonPos, rotation, direction);
+        List<StructurePiece> mazePieces = mazeBuilder.build().pieces();
+        int bossDoorLocalX = detectBossDoorLocalX(mazePieces, rearOrigin, rotation);
+        for (StructurePiece mazePiece : mazePieces) {
+            builder.addPiece(mazePiece);
+        }
+
+        // 3. Expanded Grand Throne Basilica (replaces vanilla rear + boss_room; placed after maze so seam & doorway stay clean)
+        builder.addPiece(new SilverGrandThroneHallPiece(rearOrigin, rotation, bossDoorLocalX));
+
+        // 4. Exterior Parthenon-Cathedral facade upgrades around skeleton.nbt
+        builder.addPiece(new SilverAcropolisFacadePiece(rearOrigin, rotation));
+    }
+
+    public static int detectBossDoorLocalX(List<StructurePiece> mazePieces, BlockPos rearOrigin, Rotation rotation) {
+        for (StructurePiece piece : mazePieces) {
+            if (piece instanceof SilverTemplePiece templatePiece) {
+                BoundingBox bb = templatePiece.getBoundingBox();
+                if (bb.getYSpan() == 2 && bb.minY() == rearOrigin.getY() + SilverGrandThroneHallPiece.ARENA_WALK_Y) {
+                    BlockPos local = SilverGrandThroneHallPiece.toLocal(rearOrigin, rotation, templatePiece.templatePosition());
+                    if (local.getY() == SilverGrandThroneHallPiece.ARENA_WALK_Y
+                            && local.getZ() == SilverGrandThroneHallPiece.ARENA_MAX_Z
+                            && (local.getX() == 8 || local.getX() == 15 || local.getX() == 22)) {
+                        return local.getX();
+                    }
                 }
             }
-        }));
+        }
+        return 15;
+    }
+
+    private void buildExpandedCloudBed(StructurePiecesBuilder builder, RandomSource random,
+                                       BlockPos rearOrigin, Rotation rotation, Direction direction) {
+        Map<ChunkPos, Set<BlockPos>> chunks = new HashMap<>();
+        int localMinX = -15;
+        int localWidth = 62;
+        int localMinZ = -21;
+        int localLength = 93;
+
+        for (int puff = 0; puff < 135; puff++) {
+            int lx = localMinX + random.nextInt(localWidth);
+            int ly = -3;
+            int lz = localMinZ + random.nextInt(localLength);
+            int driftX = random.nextInt(3) - 1;
+            int driftZ = random.nextInt(3) - 1;
+
+            for (int step = 0; step < 9; step++) {
+                lx += random.nextInt(3) - 1 + driftX;
+                if (random.nextBoolean()) {
+                    ly = Math.max(-6, Math.min(-1, ly + random.nextInt(3) - 1));
+                }
+                lz += random.nextInt(3) - 1 + driftZ;
+
+                int xEnd = lx + random.nextInt(4) + 3;
+                int yEnd = ly + random.nextInt(2) + 2;
+                int zEnd = lz + random.nextInt(4) + 3;
+                for (int px = lx; px < xEnd; px++) {
+                    for (int py = ly; py < yEnd; py++) {
+                        int clampedY = Math.max(-7, Math.min(-1, py));
+                        for (int pz = lz; pz < zEnd; pz++) {
+                            if (Math.abs(px - lx) + Math.abs(py - ly) + Math.abs(pz - lz) < 4 + random.nextInt(2)) {
+                                BlockPos worldPos = SilverGrandThroneHallPiece.toWorld(rearOrigin, rotation, px, clampedY, pz);
+                                chunks.computeIfAbsent(new ChunkPos(worldPos), ignored -> new HashSet<>()).add(worldPos);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        BlockState aercloud = AetherBlocks.COLD_AERCLOUD.get().defaultBlockState()
+                .setValue(AetherBlockStateProperties.DOUBLE_DROPS, true);
+        BlockStateProvider provider = BlockStateProvider.simple(aercloud);
+        chunks.forEach((chunkPos, positions) -> BoundingBox.encapsulatingPositions(positions).ifPresent(box ->
+                builder.addPiece(new LargeAercloudChunk(positions, provider, box, direction))));
     }
 
     @Override

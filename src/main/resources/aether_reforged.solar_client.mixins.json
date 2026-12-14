@@ -13,7 +13,9 @@
     "MinecraftMixin",
     "RenderSectionMixin",
     "SectionRenderDispatcherAccessor",
-    "ViewAreaAccessor"
+    "ViewAreaAccessor",
+    "AetherGuiHooksMixin",
+    "AccessoriesClientMixin"
   ],
   "injectors": {
     "defaultRequire": 1

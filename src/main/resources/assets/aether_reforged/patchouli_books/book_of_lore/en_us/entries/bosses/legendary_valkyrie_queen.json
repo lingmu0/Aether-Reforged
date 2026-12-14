@@ -1,0 +1,18 @@
+{
+  "name": "Legendary Valkyrie Queen",
+  "icon": "aether_reforged:valkyrie_plume",
+  "category": "aether_reforged:bosses",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Guard Gauntlet & Posture Bar",
+      "text": "Defeat all three pairs of Valkyrie Guards, then right-click the Queen to start the duel.$(br2)Depleting her $(l)Duelist Posture$() bar forces her to kneel with her lance planted in the floor, creating a huge damage window. When she raises her $(l)Honor Parry$(), attack from behind to break her guard instead of triggering a counterstrike!"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Key Attacks & Ultimate Interrupt",
+      "text": "$(li)$(l)Charged Dash / Mirage Cross$(): Below half HP, twin mirages join her thrust — sidestep diagonally.$(li)$(l)Aether Comet Dive$(): Slams onto your footing with an expanding block-wave shockwave you can jump over.$(li)$(l)Excalibur (Ultimate)$(): Below 50% HP she channels a massive pillar dealing 75% max-HP true damage — $(#D49A2A)empty her posture bar while charging to interrupt it$()!"
+    }
+  ]
+}

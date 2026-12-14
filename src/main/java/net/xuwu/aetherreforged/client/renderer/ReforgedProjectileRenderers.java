@@ -18,7 +18,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.xuwu.aetherreforged.AetherReforged;
 import net.xuwu.aetherreforged.entity.slider.SliderStonePlateEntity;
-import net.xuwu.aetherreforged.entity.sunspirit.FrostSundialCrystalEntity;
 import net.xuwu.aetherreforged.entity.sunspirit.SunMeteorEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieFeatherBladeEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieHeavenSpearEntity;
@@ -80,14 +79,7 @@ public final class ReforgedProjectileRenderers {
         @Override
         public void render(T entity, float yaw, float partialTick, PoseStack pose,
                            MultiBufferSource buffer, int packedLight) {
-            boolean alt = false;
-            if (entity instanceof ValkyrieThunderOrbEntity orb) alt = orb.isDeflected();
-            else if (entity instanceof FrostSundialCrystalEntity crystal) {
-                if (!crystal.isCharged()) {
-                    return;
-                }
-                alt = true;
-            }
+            boolean alt = entity instanceof ValkyrieThunderOrbEntity orb && orb.isDeflected();
             float cr = alt ? r2 : r;
             float cg = alt ? g2 : g;
             float cb = alt ? b2 : b;

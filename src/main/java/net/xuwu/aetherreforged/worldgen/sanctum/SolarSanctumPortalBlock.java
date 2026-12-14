@@ -12,6 +12,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -25,8 +27,16 @@ import javax.annotation.Nullable;
  * see-through 3D volcanic pit with zero-loading-screen mid-fall dimension transfer.
  */
 public class SolarSanctumPortalBlock extends Block implements EntityBlock {
+    public static final BooleanProperty SEALED = BooleanProperty.create("sealed");
+
     public SolarSanctumPortalBlock(Properties properties) {
         super(properties);
+        registerDefaultState(stateDefinition.any().setValue(SEALED, false));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(SEALED);
     }
 
     @Override
@@ -61,7 +71,7 @@ public class SolarSanctumPortalBlock extends Block implements EntityBlock {
 
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
-        if (random.nextInt(3) == 0) {
+        if (!state.getValue(SEALED) && random.nextInt(3) == 0) {
             double ang = random.nextDouble() * Math.PI * 2.0;
             double rad = random.nextDouble() * 2.8;
             double x = pos.getX() + 0.5 + Math.cos(ang) * rad;

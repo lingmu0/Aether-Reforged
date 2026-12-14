@@ -28,6 +28,7 @@ public final class AetherReforged {
         ModRegistries.registerAll(modEventBus);
         modEventBus.addListener(ModRegistries::registerAttributes);
         modEventBus.addListener(ModNetworking::registerPayloads);
+        modEventBus.addListener(net.xuwu.aetherreforged.compat.curios.AetherCuriosBridge::onCommonSetup);
 
         NeoForge.EVENT_BUS.addListener(net.xuwu.aetherreforged.item.RematchTokenItem::addChestLoot);
         NeoForge.EVENT_BUS.register(net.xuwu.aetherreforged.combat.BossCombatEvents.class);

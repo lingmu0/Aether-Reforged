@@ -316,6 +316,14 @@ public class ValkyrieGuardEntity extends Monster implements GeoEntity {
     }
 
     @Override
+    public void aiStep() {
+        if (!this.level().isClientSide() && this.isAlive() && this.stance() == Stance.PERCHED) {
+            return;
+        }
+        super.aiStep();
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (!(this.level() instanceof ServerLevel level) || !this.isAlive()) {
@@ -323,13 +331,19 @@ public class ValkyrieGuardEntity extends Monster implements GeoEntity {
         }
         switch (this.stance()) {
             case PERCHED -> {
-                if (hasAssignedOpponent(level)) {
+                if (this.getTarget() != null && hasAssignedOpponent(level)) {
                     this.callDown(getTarget());
                     return;
                 }
-                this.setPos(this.perch.x, this.perch.y, this.perch.z);
-                this.setDeltaMovement(Vec3.ZERO);
-                this.face(this.arenaCenter);
+                if (this.position().distanceToSqr(this.perch) > 1.0E-4) {
+                    this.setPos(this.perch.x, this.perch.y, this.perch.z);
+                }
+                if (this.getDeltaMovement().lengthSqr() > 0.0) {
+                    this.setDeltaMovement(Vec3.ZERO);
+                }
+                if (this.tickCount <= 2) {
+                    this.face(this.arenaCenter);
+                }
             }
             case LEAPING -> this.tickLeap(level);
             case ACTIVE -> this.tickCombat(level);

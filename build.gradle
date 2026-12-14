@@ -62,11 +62,47 @@ repositories {
         }
         filter { includeGroup('maven.modrinth') }
     }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Curios'
+                url = 'https://maven.theillusivec4.top/'
+            }
+        }
+        filter { includeGroup('top.theillusivec4.curios') }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'BlameJared'
+                url = 'https://maven.blamejared.com/'
+            }
+        }
+        filter { includeGroup('vazkii.patchouli') }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'WispForest'
+                url = 'https://maven.wispforest.io/releases/'
+            }
+        }
+        filter { includeGroup('io.wispforest') }
+    }
 }
 
 dependencies {
     implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
     implementation "maven.modrinth:aether:${aether_version}"
+    implementation "top.theillusivec4.curios:curios-neoforge:${curios_version}"
+    compileOnly "vazkii.patchouli:Patchouli:${patchouli_version}"
+    testCompileOnly "vazkii.patchouli:Patchouli:${patchouli_version}"
+    compileOnly("io.wispforest:accessories-neoforge:${accessories_compile_version}") {
+        transitive = false
+    }
+    testImplementation("io.wispforest:accessories-neoforge:${accessories_compile_version}") {
+        transitive = false
+    }
     compileOnly "com.aetherteam.nitrogen:nitrogen_internals:1.21.1-1.1.25-neoforge"
     testImplementation "com.aetherteam.nitrogen:nitrogen_internals:1.21.1-1.1.25-neoforge"
 }
@@ -79,7 +115,7 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
     var keys = [
         'minecraft_version_range', 'neo_version_range', 'loader_version_range',
         'mod_id', 'mod_name', 'mod_license', 'mod_version', 'mod_authors', 'mod_description',
-        'geckolib_version_range', 'aether_version_range'
+        'geckolib_version_range', 'aether_version_range', 'curios_version_range', 'patchouli_version_range'
     ]
     var values = keys.collectEntries { [(it): project.property(it)] }
     inputs.properties values
@@ -96,7 +132,8 @@ sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 
 tasks.register('verifyReforged', JavaExec) {
-    dependsOn testClasses
+    dependsOn testClasses, 'jar'
+    systemProperty 'reforged.testJar', tasks.named('jar').get().archiveFile.get().asFile.absolutePath
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'net.xuwu.aetherreforged.AetherReforgedVerificationTest'
 }

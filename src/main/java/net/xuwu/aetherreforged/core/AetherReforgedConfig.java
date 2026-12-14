@@ -12,7 +12,93 @@ public final class AetherReforgedConfig {
     public static final ModConfigSpec.BooleanValue QUEEN_SUSTAIN;
     public static final ModConfigSpec.IntValue QUEEN_BUFF_TICKS, QUEEN_MAX_STACKS;
     public static final ModConfigSpec.DoubleValue QUEEN_HEAL_PER_STACK, QUEEN_EXCALIBUR_RATIO;
+    public static final QueenPosture QUEEN_POSTURE;
     public static final Protection SLIDER, QUEEN, SUN;
+
+    public static final class QueenPosture {
+        public final ModConfigSpec.DoubleValue maxPosture;
+        public final ModConfigSpec.IntValue staggerTicks;
+        public final ModConfigSpec.DoubleValue staggerDamageMultiplier;
+        public final ModConfigSpec.DoubleValue normalHitCap;
+        public final ModConfigSpec.DoubleValue excaliburHitCap;
+        public final ModConfigSpec.IntValue normalHitCooldownTicks;
+        public final ModConfigSpec.IntValue excaliburHitCooldownTicks;
+        public final ModConfigSpec.IntValue breakImmunityTicks;
+        public final ModConfigSpec.IntValue regenDelayTicks;
+        public final ModConfigSpec.DoubleValue regenPerSecond;
+        public final ModConfigSpec.DoubleValue mechanicChunkFraction;
+
+        QueenPosture(ModConfigSpec.Builder b) {
+            b.push("queenPosture");
+            maxPosture = b.comment("Maximum posture (poise) bar value for the Remastered Valkyrie Queen.")
+                    .defineInRange("maxPosture", 120.0, 10.0, 100000.0);
+            staggerTicks = b.comment("Stagger (kneeling) duration in ticks when posture reaches zero (20 ticks = 1 second).")
+                    .defineInRange("staggerTicks", 90, 1, 1200);
+            staggerDamageMultiplier = b.comment("Incoming damage multiplier while the Valkyrie Queen is staggered.")
+                    .defineInRange("staggerDamageMultiplier", 1.45, 1.0, 10.0);
+            normalHitCap = b.comment("Maximum posture drained by a single regular hit.")
+                    .defineInRange("normalHitCap", 20.0, 0.0, 100000.0);
+            excaliburHitCap = b.comment("Maximum posture drained by a single hit during Excalibur windup.")
+                    .defineInRange("excaliburHitCap", 34.0, 0.0, 100000.0);
+            normalHitCooldownTicks = b.comment("Internal cooldown in ticks between regular posture drains.")
+                    .defineInRange("normalHitCooldownTicks", 10, 0, 1200);
+            excaliburHitCooldownTicks = b.comment("Internal cooldown in ticks between posture drains during Excalibur windup.")
+                    .defineInRange("excaliburHitCooldownTicks", 6, 0, 1200);
+            breakImmunityTicks = b.comment("Posture protection cooldown in ticks after recovering from stagger.")
+                    .defineInRange("breakImmunityTicks", 160, 0, 72000);
+            regenDelayTicks = b.comment("Out-of-pressure delay in ticks before passive posture regeneration begins.")
+                    .defineInRange("regenDelayTicks", 100, 0, 72000);
+            regenPerSecond = b.comment("Passive posture regenerated per second after regenDelayTicks elapses.")
+                    .defineInRange("regenPerSecond", 10.0, 0.0, 10000.0);
+            mechanicChunkFraction = b.comment("Fraction of max posture removed by mechanic parries (deflected Thunder Orb / flanking Honor Guard).")
+                    .defineInRange("mechanicChunkFraction", 0.45, 0.0, 1.0);
+            b.pop();
+        }
+
+        public float maxPosture() {
+            return COMMON_SPEC.isLoaded() ? maxPosture.get().floatValue() : 120.0F;
+        }
+
+        public int staggerTicks() {
+            return COMMON_SPEC.isLoaded() ? staggerTicks.get() : 90;
+        }
+
+        public float staggerDamageMultiplier() {
+            return COMMON_SPEC.isLoaded() ? staggerDamageMultiplier.get().floatValue() : 1.45F;
+        }
+
+        public float normalHitCap() {
+            return COMMON_SPEC.isLoaded() ? normalHitCap.get().floatValue() : 20.0F;
+        }
+
+        public float excaliburHitCap() {
+            return COMMON_SPEC.isLoaded() ? excaliburHitCap.get().floatValue() : 34.0F;
+        }
+
+        public int normalHitCooldownTicks() {
+            return COMMON_SPEC.isLoaded() ? normalHitCooldownTicks.get() : 10;
+        }
+
+        public int excaliburHitCooldownTicks() {
+            return COMMON_SPEC.isLoaded() ? excaliburHitCooldownTicks.get() : 6;
+        }
+
+        public int breakImmunityTicks() {
+            return COMMON_SPEC.isLoaded() ? breakImmunityTicks.get() : 160;
+        }
+
+        public int regenDelayTicks() {
+            return COMMON_SPEC.isLoaded() ? regenDelayTicks.get() : 100;
+        }
+
+        public float regenPerTick() {
+            return COMMON_SPEC.isLoaded() ? (float) (regenPerSecond.get() / 20.0) : 0.50F;
+        }
+
+        public float mechanicChunkFraction() {
+            return COMMON_SPEC.isLoaded() ? mechanicChunkFraction.get().floatValue() : 0.45F;
+        }
+    }
 
     public static final class Protection {
         public final ModConfigSpec.BooleanValue capEnabled, dynamicEnabled, percentEnabled, rangeEnabled;
@@ -36,10 +122,16 @@ public final class AetherReforgedConfig {
             b.pop();
         }
     }
+    public enum BossMusicMode {
+        CUSTOM,
+        VANILLA
+    }
+
     public static final ModConfigSpec.IntValue VALKYRIE_MEDALS_REQUIRED;
-    public static final ModConfigSpec.BooleanValue SUN_SPIRIT_ACTIVE_FROST_PILLARS;
     public static final ModConfigSpec.BooleanValue ENABLE_ANTI_CHEESE_BARRIER;
     public static final ModConfigSpec.BooleanValue CONVERT_VANILLA_BOSSES;
+    public static final ModConfigSpec.EnumValue<BossMusicMode> BOSS_MUSIC_MODE;
+    public static final ModConfigSpec.BooleanValue HIT_INDICATOR_COMPAT;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -62,15 +154,13 @@ public final class AetherReforgedConfig {
         QUEEN_HEAL_PER_STACK = builder.defineInRange("queenHealPerStack", 0.01, 0.0, 1.0);
         QUEEN_EXCALIBUR_RATIO = builder.comment("Excalibur has its own fraction and never adds the regular bonus twice.")
                 .defineInRange("queenExcaliburFraction", 0.75, 0.0, 1.0);
+        QUEEN_POSTURE = new QueenPosture(builder);
         SLIDER = new Protection(builder, "slider", 25, 20, 0.03, 16);
         QUEEN = new Protection(builder, "queen", 30, 24, 0.04, 20);
         SUN = new Protection(builder, "sunSpirit", 40, 32, 0.05, 0);
         VALKYRIE_MEDALS_REQUIRED = builder
                 .comment("Victory Medals required to challenge the Remastered Valkyrie Queen.")
                 .defineInRange("valkyrieMedalsRequired", 10, 1, 10);
-        SUN_SPIRIT_ACTIVE_FROST_PILLARS = builder
-                .comment("Enable interactive Frost Sundial Crystals around the Gold Dungeon arena for active Solar Aegis breaking.")
-                .define("sunSpiritActiveFrostPillars", true);
         builder.pop();
 
         builder.push("arena");
@@ -82,7 +172,29 @@ public final class AetherReforgedConfig {
                 .define("convertVanillaBosses", true);
         builder.pop();
 
+        builder.push("audio");
+        BOSS_MUSIC_MODE = builder
+                .comment("Boss music played during Remastered Aether boss fights.",
+                        "CUSTOM = Aether: Reforged custom boss tracks; VANILLA = original Aether boss BGM.")
+                .defineEnum("bossMusicMode", BossMusicMode.CUSTOM);
+        builder.pop();
+
+        builder.push("compatibility");
+        HIT_INDICATOR_COMPAT = builder
+                .comment("Let scripted boss and guard attacks bypass Attack Indicator (hit_indicator) windups.",
+                        "Enable to preserve skill timing and projectile volleys.")
+                .define("hitIndicator", false);
+        builder.pop();
+
         COMMON_SPEC = builder.build();
+    }
+
+    public static boolean useVanillaBossMusic() {
+        return COMMON_SPEC.isLoaded() && BOSS_MUSIC_MODE.get() == BossMusicMode.VANILLA;
+    }
+
+    public static boolean hitIndicatorCompatEnabled() {
+        return COMMON_SPEC.isLoaded() && HIT_INDICATOR_COMPAT.get();
     }
 
     private AetherReforgedConfig() {}
