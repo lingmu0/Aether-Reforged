@@ -39,8 +39,10 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.GenerationStep;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.placement.PlacementContext;
@@ -195,8 +197,8 @@ public class BronzeSanctumStructure extends Structure {
         List<BlockPos> normalGuardSpots = new ArrayList<>();
         List<BlockPos> eliteGuardSpots = new ArrayList<>();
 
-        // Boss Room + East Treasure Vault box (100% covered in natural Holystone / Aether Grass!)
-        BoundingBox bossAndVaultBox = computeWorldBox(templatePos, arenaRot, 0, 0, 0, 51, 28, 43);
+        // Boss Room + Armor Jacket + East Treasure Vault box (100% covered in natural Holystone / Aether Grass!)
+        BoundingBox bossAndVaultBox = computeWorldBox(templatePos, arenaRot, -1, -1, -1, 51, 29, 44);
         boxesToCover.add(bossAndVaultBox);
 
         Rotation tunnelRotZ = arenaRot;
@@ -709,6 +711,9 @@ public class BronzeSanctumStructure extends Structure {
             if (nearby.isEmpty()) return;
             BoundingBox[] column = new BoundingBox[nearby.size()];
             double[] distances = new double[nearby.size()];
+            boolean allInsideChunk = x0 >= chunkPos.getMinBlockX() && x1 <= chunkPos.getMaxBlockX()
+                    && z0 >= chunkPos.getMinBlockZ() && z1 <= chunkPos.getMaxBlockZ();
+            ChunkAccess chunk = allInsideChunk ? level.getChunk(chunkPos.x, chunkPos.z) : null;
 
             for (int x = x0; x <= x1; x++) {
                 for (int z = z0; z <= z1; z++) {
@@ -735,9 +740,14 @@ public class BronzeSanctumStructure extends Structure {
                     // Ignore unrelated floating islands hovering far above the dungeon.
                     int natTopY = Integer.MIN_VALUE;
                     int natBotY = Integer.MAX_VALUE;
-                    for (int y = scanTop; y >= scanBot; y--) {
+                    int surfaceY = chunk != null
+                            ? chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x & 15, z & 15)
+                            : level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z);
+                    int colScanTop = Math.min(scanTop, surfaceY);
+                    for (int y = colScanTop; y >= scanBot; y--) {
                         mpos.set(x, y, z);
-                        if (isNaturalAetherGround(level.getBlockState(mpos))) {
+                        BlockState colState = chunk != null ? chunk.getBlockState(mpos) : level.getBlockState(mpos);
+                        if (isNaturalAetherGround(colState)) {
                             if (natTopY == Integer.MIN_VALUE) natTopY = y;
                             natBotY = y;
                         }
@@ -816,7 +826,7 @@ public class BronzeSanctumStructure extends Structure {
                         }
 
                         mpos.set(x, y, z);
-                        BlockState existing = level.getBlockState(mpos);
+                        BlockState existing = chunk != null ? chunk.getBlockState(mpos) : level.getBlockState(mpos);
                         if (existing.isAir() || existing.canBeReplaced()) {
                             // Never leave exposed dirt on floating-island undersides: keep bottom >= 2 blocks pure Holystone!
                             BlockState place = (y >= yTop - dirtDepth && y > yBot + 1) ? dirt : holystone;
@@ -834,11 +844,10 @@ public class BronzeSanctumStructure extends Structure {
                     // Dress newly formed sky-exposed surface in natural Aether Grass + Dirt strata!
                     if (highestPlaced > Integer.MIN_VALUE) {
                         mpos.set(x, highestPlaced + 1, z);
-                        BlockState above = level.getBlockState(mpos);
+                        BlockState above = chunk != null ? chunk.getBlockState(mpos) : level.getBlockState(mpos);
                         if (above.isAir() || above.canBeReplaced()) {
                             mpos.set(x, highestPlaced, z);
                             level.setBlock(mpos, grass, Block.UPDATE_CLIENTS);
-                            // Collect open newly created grass surface away from entrance for Aether flora & trees!
                             if (clearDist >= 3.0) {
                                 newGrassTops.add(new BlockPos(x, highestPlaced, z));
                             }
@@ -846,7 +855,7 @@ public class BronzeSanctumStructure extends Structure {
                                 int dy = highestPlaced - d;
                                 if (dy <= yBot + 1) break;
                                 mpos.set(x, dy, z);
-                                BlockState sub = level.getBlockState(mpos);
+                                BlockState sub = chunk != null ? chunk.getBlockState(mpos) : level.getBlockState(mpos);
                                 if (sub.is(AetherBlocks.HOLYSTONE.get()) || sub.is(AetherBlocks.AETHER_GRASS_BLOCK.get())) {
                                     level.setBlock(mpos, dirt, Block.UPDATE_CLIENTS);
                                 }
@@ -1304,7 +1313,7 @@ public class BronzeSanctumStructure extends Structure {
         private final Rotation arenaRot;
 
         public boolean inRematchArea(BlockPos pos) {
-            return computeWorldBox(templatePos, arenaRot, 0, 0, 0, 43, 28, 43).isInside(pos) || inVault(pos);
+            return computeWorldBox(templatePos, arenaRot, -1, -1, -1, 44, 29, 44).isInside(pos) || inVault(pos);
         }
 
         public boolean inVault(BlockPos pos) {
@@ -1317,7 +1326,7 @@ public class BronzeSanctumStructure extends Structure {
 
         public Piece(BlockPos templatePos, Rotation arenaRot) {
             super(ModRegistries.BRONZE_SANCTUM_PIECE.get(), 0,
-                    computeWorldBox(templatePos, arenaRot, 0, 0, 0, 51, 28, 43));
+                    computeWorldBox(templatePos, arenaRot, -1, -1, -1, 51, 29, 44));
             this.templatePos = templatePos;
             this.arenaRot = arenaRot;
         }
@@ -1371,11 +1380,19 @@ public class BronzeSanctumStructure extends Structure {
                 templateOpt.get().placeInWorld(level, this.templatePos, this.templatePos, settings, random, Block.UPDATE_CLIENTS);
             }
 
-            // Seal the 2-block exterior doorway collar flush onto the incoming Lower Hub square_tunnel
-            fillLocal(level, box, 0, 10, 17, 1, 16, 19, lockedCarved);
-            fillLocal(level, box, 0, 10, 24, 1, 16, 26, lockedCarved);
-            fillLocal(level, box, 0, 15, 20, 0, 16, 23, lockedCarved);
-            fillLocal(level, box, 0, 11, 20, 1, 14, 23, air);
+            // 1B. Airtight Unbreakable Outer Armor Jacket around the entire Boss Room (-1..44, -1..29, -1..44)
+            fillLocal(level, box, -1, -1, -1, 44, -1, 44, lockedCarved);
+            fillLocal(level, box, -1, 29, -1, 44, 29, 44, lockedCarved);
+            fillLocal(level, box, -1, 0, -1, 44, 28, -1, lockedCarved);
+            fillLocal(level, box, -1, 0, 44, 44, 28, 44, lockedCarved);
+            fillLocal(level, box, -1, 0, 0, -1, 28, 43, lockedCarved);
+            fillLocal(level, box, 44, 0, 0, 44, 28, 43, lockedCarved);
+
+            // Seal the 3-block exterior doorway collar flush onto the incoming Lower Hub square_tunnel
+            fillLocal(level, box, -1, 10, 17, 1, 16, 19, lockedCarved);
+            fillLocal(level, box, -1, 10, 24, 1, 16, 26, lockedCarved);
+            fillLocal(level, box, -1, 15, 20, 0, 16, 23, lockedCarved);
+            fillLocal(level, box, -1, 11, 20, 1, 14, 23, air);
             fillLocal(level, box, 2, 11, 20, 2, 15, 23, bossDoor);
             fillLocal(level, box, 2, 16, 21, 2, 16, 22, bossDoor);
 
@@ -1389,10 +1406,10 @@ public class BronzeSanctumStructure extends Structure {
 
             // 3. Exact BossRush Boss Spawn Anchor & Arena Room Bounds
             Vec3 bossSpawnVec = toWorldContinuous(this.templatePos, this.arenaRot, 22.0, 10.0, 22.0);
-            BoundingBox fullArenaBox = computeWorldBox(this.templatePos, this.arenaRot, 0, 0, 0, 44, 28, 43);
+            BoundingBox fullArenaBox = computeWorldBox(this.templatePos, this.arenaRot, -1, -1, -1, 51, 29, 44);
             AABB arenaBounds = new AABB(
-                    fullArenaBox.minX() - 1, fullArenaBox.minY() - 1, fullArenaBox.minZ() - 1,
-                    fullArenaBox.maxX() + 2, fullArenaBox.maxY() + 2, fullArenaBox.maxZ() + 2);
+                    fullArenaBox.minX(), fullArenaBox.minY(), fullArenaBox.minZ(),
+                    fullArenaBox.maxX() + 1, fullArenaBox.maxY() + 1, fullArenaBox.maxZ() + 1);
 
             // 4. The murals spawn unlit, including when their chunks generate before the Slider's chunk.
             float rotDeg = rotationDegrees(this.arenaRot);

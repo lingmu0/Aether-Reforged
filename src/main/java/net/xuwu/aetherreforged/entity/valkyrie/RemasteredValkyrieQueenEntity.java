@@ -44,6 +44,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.pathfinder.BlockPathTypes;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
@@ -54,6 +56,7 @@ import net.xuwu.aetherreforged.combat.BossAction;
 import net.xuwu.aetherreforged.combat.BossActionController;
 import net.xuwu.aetherreforged.combat.CombatGeometry;
 import net.xuwu.aetherreforged.combat.RemasteredBossEntity;
+import net.xuwu.aetherreforged.core.AetherReforgedConfig;
 import net.xuwu.aetherreforged.core.ModRegistries;
 import net.xuwu.aetherreforged.network.ModNetworking;
 import org.jetbrains.annotations.Nullable;
@@ -111,15 +114,6 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     private enum GauntletState {
         PRE_GAUNTLET, GAUNTLET_ACTIVE, GAUNTLET_CLEARED
     }
-
-    // Posture bar cooldown constants (prevents DOT / rapid-hit stun-locking while keeping mechanics responsive)
-    private static final int POSTURE_HIT_COOLDOWN_NORMAL = 10;     // 0.5s internal CD between regular posture drains
-    private static final int POSTURE_HIT_COOLDOWN_EXCALIBUR = 6;   // 0.3s internal CD during Excalibur windup
-    private static final int POSTURE_BREAK_IMMUNITY_TICKS = 160;   // 8.0s posture protection CD after waking from stagger
-    private static final int POSTURE_REGEN_DELAY_TICKS = 100;      // 5.0s out-of-pressure delay before slow posture recovery
-    private static final float POSTURE_REGEN_PER_TICK = 0.50F;     // 10 posture/sec regeneration after delay
-    private static final float MAX_SINGLE_HIT_POSTURE_NORMAL = 20.0F;
-    private static final float MAX_SINGLE_HIT_POSTURE_EXCALIBUR = 34.0F;
 
     private static final EntityDataAccessor<Boolean> DATA_LANCE_THROWN =
             SynchedEntityData.defineId(RemasteredValkyrieQueenEntity.class, EntityDataSerializers.BOOLEAN);
@@ -224,11 +218,57 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     private final List<Afterimage> afterimages = new ArrayList<>();
     @Nullable
     private FlashStep flashStep;
+    @Nullable
+    private Vec3 plannedFlashDest;
+    private boolean plannedFlashNeedsFloor;
     private int flashStepStartTick;
     private int nextFlashStepTick;
     private int blockedPursuitTicks;
     private int pursuitTargetId = -1;
     private double lastPursuitDistance = Double.POSITIVE_INFINITY;
+    private float lastExcaliburClearProgress = -1.0F;
+    private double lastExcaliburX;
+    private double lastExcaliburY;
+    private double lastExcaliburZ;
+    @Nullable
+    private LivingEntity tickTarget;
+    private final BossActionController.ActionCallbacks combatCallbacks = new BossActionController.ActionCallbacks() {
+        @Override
+        public void onStaggerTick(int remainingTicks) {
+            setNoGravity(false);
+            setDeltaMovement(0.0, getDeltaMovement().y, 0.0);
+        }
+
+        @Override
+        public void onStaggerComplete() {
+            refillSecondaryBar();
+            postureBreakImmunityTicks = AetherReforgedConfig.QUEEN_POSTURE.breakImmunityTicks();
+            postureHitCooldownTicks = 0;
+            postureRegenDelayTicks = 0;
+            if (pendingExcaliburCast) {
+                launchExcaliburUltimate();
+            }
+        }
+
+        @Override
+        public void onActionWindup(BossAction action, int stageTick) {
+            if (tickTarget != null) {
+                handleWindup(action, stageTick, tickTarget);
+            }
+        }
+
+        @Override
+        public void onActionActive(BossAction action, int stageTick) {
+            if (tickTarget != null) {
+                handleActive(action, stageTick, tickTarget);
+            }
+        }
+
+        @Override
+        public void onActionRecovery(BossAction action, int stageTick) {
+            handleRecovery(action, stageTick);
+        }
+    };
     private GauntletState gauntletState = GauntletState.PRE_GAUNTLET;
     private int gauntletPair;
     private boolean gauntletPairReleased;
@@ -384,7 +424,16 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
 
     @Override
     public float getBaseSecondaryBarMax() {
-        return 120.0F;
+        return AetherReforgedConfig.QUEEN_POSTURE.maxPosture();
+    }
+
+    @Override
+    public void refillSecondaryBar() {
+        float targetMax = getBaseSecondaryBarMax();
+        if (Math.abs(this.getSecondaryMax() - targetMax) > 0.001F) {
+            this.setSecondaryMax(targetMax);
+        }
+        super.refillSecondaryBar();
     }
 
     @Override
@@ -416,6 +465,7 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     private void launchExcaliburUltimate() {
         this.pendingExcaliburCast = false;
         this.diveWaveActive = false;
+        this.lastExcaliburClearProgress = -1.0F;
         this.setLanceThrown(false);
         this.setUppercutWhiffed(false);
         this.postureBreakImmunityTicks = 0; // Always allow interrupting Excalibur!
@@ -442,7 +492,7 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     protected void onSecondaryBarDepleted() {
         BossAction interrupted = this.actionController.getCurrentAction();
         boolean interruptedExcalibur = interrupted != null && interrupted.id().equals(ACTION_EXCALIBUR_ULT.id());
-        if (this.actionController.triggerStagger(90, true)) {
+        if (this.actionController.triggerStagger(AetherReforgedConfig.QUEEN_POSTURE.staggerTicks(), true)) {
             this.diveWaveActive = false;
             this.setLanceThrown(false);
             this.setUppercutWhiffed(false);
@@ -469,9 +519,9 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
 
     public void onDeflectedThunderOrbHit(float dmg) {
         this.hurt(this.damageSources().lightningBolt(), dmg);
-        this.postureRegenDelayTicks = POSTURE_REGEN_DELAY_TICKS;
+        this.postureRegenDelayTicks = AetherReforgedConfig.QUEEN_POSTURE.regenDelayTicks();
         // Mechanic parry always chunks posture even during post-stagger immunity!
-        this.reduceSecondaryBar(this.getSecondaryMax() * 0.45F);
+        this.reduceSecondaryBar(this.getSecondaryMax() * AetherReforgedConfig.QUEEN_POSTURE.mechanicChunkFraction());
         this.playSound(SoundEvents.LIGHTNING_BOLT_IMPACT, 1.4F, 1.2F);
     }
 
@@ -611,6 +661,57 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
             this.entityData.set(DATA_THRONE_RISE, THRONE_RISE_TICKS);
         }
         super.startBossEncounter(triggerPlayer);
+    }
+
+    private boolean canPursue(@Nullable LivingEntity target) {
+        return BossTargets.canHit(this, target) && CombatGeometry.inQueenPursuitRange(
+                getArenaBounds(), position(), target.position(), getAttributeValue(Attributes.FOLLOW_RANGE));
+    }
+
+    // Nitrogen resets the fight when the room empties or the boss steps out. Keep the
+    // original room for doors/rewards and track its participants through the chase instead.
+    @Override
+    public void trackDungeon() {
+        var room = getDungeon();
+        if (room == null || !isBossFight()) return;
+        var participants = room.dungeonPlayers();
+        participants.removeIf(id -> {
+            Player player = level().getPlayerByUUID(id);
+            if (canPursue(player)) return false;
+            onDungeonPlayerRemoved(player);
+            return true;
+        });
+        for (Player player : level().players()) {
+            if ((room.isPlayerWithinRoom(player) || player == getTarget())
+                    && !room.isPlayerTracked(player) && canPursue(player)) {
+                participants.add(player.getUUID());
+                onDungeonPlayerAdded(player);
+            }
+        }
+        if (participants.isEmpty() && !canPursue(getTarget())) reset();
+    }
+
+    @Override
+    protected LivingEntity acquireTarget() {
+        if (getDungeon() == null || !isBossFight()) return super.acquireTarget();
+        if (canPursue(getTarget())) return getTarget();
+        // Another challenger may still be fighting outside even if the first one died.
+        Player nearest = null;
+        for (var id : getDungeon().dungeonPlayers()) {
+            Player player = level().getPlayerByUUID(id);
+            if (canPursue(player) && (nearest == null || distanceToSqr(player) < distanceToSqr(nearest))) {
+                nearest = player;
+            }
+        }
+        if (nearest == null) return super.acquireTarget();
+        setTarget(nearest);
+        return canPursue(getTarget()) ? getTarget() : null;
+    }
+
+    private boolean pursuingOutsideRoom() {
+        var room = getDungeon();
+        return room != null && isBossFight() && (!room.isBossWithinRoom()
+                || getTarget() != null && !room.isPlayerWithinRoom(getTarget()));
     }
 
     private List<ValkyrieGuardEntity> linkedGuards(ServerLevel level) {
@@ -835,8 +936,9 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
                     sl.sendParticles(GOLD_SPARK, this.getX(), this.getY() + 1.9, this.getZ(), 26, 0.7, 0.9, 0.7, 0.14);
                     sl.sendParticles(ParticleTypes.CRIT, this.getX(), this.getY() + 1.9, this.getZ(), 18, 0.5, 0.6, 0.5, 0.15);
                 }
-                this.postureRegenDelayTicks = POSTURE_REGEN_DELAY_TICKS;
-                boolean staggered = this.reduceSecondaryBar(this.getSecondaryMax() * 0.45F);
+                this.postureRegenDelayTicks = AetherReforgedConfig.QUEEN_POSTURE.regenDelayTicks();
+                boolean staggered = this.reduceSecondaryBar(
+                        this.getSecondaryMax() * AetherReforgedConfig.QUEEN_POSTURE.mechanicChunkFraction());
                 if (!staggered) {
                     this.actionController.cancelCurrentAction(125);
                 }
@@ -877,8 +979,10 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
                 && this.actionController.getCurrentStage() == BossAction.ActionStage.WINDUP;
         boolean whiffExposed = current != null && current.id().equals(ACTION_ASCENSION_UPPERCUT.id())
                 && this.isUppercutWhiffed();
-        float mult = this.isStaggered() ? 1.45F : (whiffExposed ? 1.15F : 1.0F);
-        amount = protectedDamage(source, amount * mult, net.xuwu.aetherreforged.core.AetherReforgedConfig.QUEEN);
+        float mult = this.isStaggered()
+                ? AetherReforgedConfig.QUEEN_POSTURE.staggerDamageMultiplier()
+                : (whiffExposed ? 1.15F : 1.0F);
+        amount = protectedDamage(source, amount * mult, AetherReforgedConfig.QUEEN);
         if (amount <= 0) return false;
         boolean isPassiveDot = source.is(DamageTypeTags.IS_FIRE) || source.is(DamageTypeTags.WITCH_RESISTANT_TO);
         if (!this.isStaggered() && !isPassiveDot) {
@@ -886,16 +990,29 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
                     && this.postureHitCooldownTicks <= 0;
             if (canDrain) {
                 float factor = chargingExcalibur ? 1.30F : (whiffExposed ? 0.95F : 0.65F);
-                float cap = chargingExcalibur ? MAX_SINGLE_HIT_POSTURE_EXCALIBUR : MAX_SINGLE_HIT_POSTURE_NORMAL;
+                float cap = chargingExcalibur
+                        ? AetherReforgedConfig.QUEEN_POSTURE.excaliburHitCap()
+                        : AetherReforgedConfig.QUEEN_POSTURE.normalHitCap();
                 float drain = Math.min(cap, amount * factor);
                 if (drain > 0.0F) {
-                    this.postureHitCooldownTicks = chargingExcalibur ? POSTURE_HIT_COOLDOWN_EXCALIBUR : POSTURE_HIT_COOLDOWN_NORMAL;
-                    this.postureRegenDelayTicks = POSTURE_REGEN_DELAY_TICKS;
+                    this.postureHitCooldownTicks = chargingExcalibur
+                            ? AetherReforgedConfig.QUEEN_POSTURE.excaliburHitCooldownTicks()
+                            : AetherReforgedConfig.QUEEN_POSTURE.normalHitCooldownTicks();
+                    this.postureRegenDelayTicks = AetherReforgedConfig.QUEEN_POSTURE.regenDelayTicks();
                     this.reduceSecondaryBar(drain);
                 }
             }
         }
         return super.hurt(source, amount);
+    }
+
+    @Override
+    public void aiStep() {
+        if (!this.level().isClientSide() && this.isAlive() && !this.isBossFight()
+                && this.entityData.get(DATA_THRONE) && this.getDungeon() != null) {
+            return;
+        }
+        super.aiStep();
     }
 
     @Override
@@ -923,11 +1040,19 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
         if (!this.isBossFight()) {
             if (this.entityData.get(DATA_THRONE) && this.getDungeon() != null) {
                 Vec3 seat = this.getDungeon().originCoordinates();
-                this.getNavigation().stop();
-                this.setDeltaMovement(Vec3.ZERO);
-                this.setNoGravity(true);
+                if (!this.getNavigation().isDone()) {
+                    this.getNavigation().stop();
+                }
+                if (this.getDeltaMovement().lengthSqr() > 0.0) {
+                    this.setDeltaMovement(Vec3.ZERO);
+                }
+                if (!this.isNoGravity()) {
+                    this.setNoGravity(true);
+                }
                 if (!hasAssignedOpponent() && getTarget() != null) this.setTarget(null);
-                this.setPos(seat.x, seat.y, seat.z);
+                if (this.position().distanceToSqr(seat) > 1.0E-4) {
+                    this.setPos(seat.x, seat.y, seat.z);
+                }
                 this.setYRot(this.throneYaw);
                 this.yBodyRot = this.throneYaw;
                 this.yHeadRot = this.throneYaw;
@@ -977,7 +1102,10 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
             if (this.postureRegenDelayTicks > 0) {
                 this.postureRegenDelayTicks--;
             } else if (this.getSecondaryValue() < this.getSecondaryMax()) {
-                this.setSecondaryValue(Math.min(this.getSecondaryMax(), this.getSecondaryValue() + POSTURE_REGEN_PER_TICK));
+                float regen = AetherReforgedConfig.QUEEN_POSTURE.regenPerTick();
+                if (regen > 0.0F) {
+                    this.setSecondaryValue(Math.min(this.getSecondaryMax(), this.getSecondaryValue() + regen));
+                }
             }
         }
 
@@ -1042,39 +1170,12 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
         BossAction motion = this.actionController.getCurrentAction();
         BossAction.ActionStage stage = this.actionController.getCurrentStage();
         int motionTick = this.actionController.getActionTick();
-        this.actionController.tick(new BossActionController.ActionCallbacks() {
-            @Override
-            public void onStaggerTick(int remainingTicks) {
-                setNoGravity(false);
-                setDeltaMovement(0.0, getDeltaMovement().y, 0.0);
-            }
-
-            @Override
-            public void onStaggerComplete() {
-                refillSecondaryBar();
-                postureBreakImmunityTicks = POSTURE_BREAK_IMMUNITY_TICKS;
-                postureHitCooldownTicks = 0;
-                postureRegenDelayTicks = 0;
-                if (pendingExcaliburCast) {
-                    launchExcaliburUltimate();
-                }
-            }
-
-            @Override
-            public void onActionWindup(BossAction action, int stageTick) {
-                handleWindup(action, stageTick, target);
-            }
-
-            @Override
-            public void onActionActive(BossAction action, int stageTick) {
-                handleActive(action, stageTick, target);
-            }
-
-            @Override
-            public void onActionRecovery(BossAction action, int stageTick) {
-                handleRecovery(action, stageTick);
-            }
-        });
+        this.tickTarget = target;
+        try {
+            this.actionController.tick(this.combatCallbacks);
+        } finally {
+            this.tickTarget = null;
+        }
         // Yield only during the actual plunge or a connected uppercut. A miss still needs support.
         boolean diving = motion == ACTION_AETHERIAL_DIVE && motionTick < AETHERIAL_DIVE_WINDUP + 6;
         boolean launching = motion == ACTION_ASCENSION_UPPERCUT && stage == BossAction.ActionStage.ACTIVE
@@ -1116,7 +1217,15 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
                     return false;
                 }
             } else if (this.getFlashStepAge(0.0F) >= FLASH_DEPARTURE_TICKS) {
-                Vec3 destination = findFlashStepDestination(level, target);
+                Vec3 destination = null;
+                if (this.plannedFlashDest != null
+                        && this.plannedFlashDest.distanceToSqr(target.position()) <= 100.0
+                        && isSafeFlashStepDestination(level, this.plannedFlashDest, target, this.plannedFlashNeedsFloor, null)) {
+                    destination = this.plannedFlashDest;
+                } else {
+                    destination = findFlashStepDestination(level, target);
+                }
+                this.plannedFlashDest = null;
                 if (destination == null) {
                     clearFlashStep();
                     return false;
@@ -1159,10 +1268,12 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
                 || (distance <= FLASH_LONG_RANGE && this.blockedPursuitTicks < FLASH_STUCK_TICKS)) {
             return false;
         }
-        if (findFlashStepDestination(level, target) == null) {
+        Vec3 planned = findFlashStepDestination(level, target);
+        if (planned == null) {
             this.nextFlashStepTick = this.tickCount + 20;
             return false;
         }
+        this.plannedFlashDest = planned;
 
         this.nextFlashStepTick = this.tickCount + FLASH_COOLDOWN_TICKS;
         this.actionController.cancelCurrentAction(0);
@@ -1189,6 +1300,7 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
             this.setNoGravity(false);
             setFlashStep(null);
         }
+        this.plannedFlashDest = null;
         this.blockedPursuitTicks = 0;
         this.pursuitTargetId = -1;
         this.lastPursuitDistance = Double.POSITIVE_INFINITY;
@@ -1198,60 +1310,108 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     private Vec3 findFlashStepDestination(ServerLevel level, LivingEntity target) {
         double angle = Math.atan2(this.getZ() - target.getZ(), this.getX() - target.getX()) + Math.PI / 4.0;
         int targetY = target.getBlockY();
+        boolean phase2 = getPhase() >= 2;
+        int minFloor = phase2 ? targetY - 1 : targetY - 4;
+        double maxRadius = FLASH_SEARCH_RADII[FLASH_SEARCH_RADII.length - 1];
+        AABB searchArea = target.getBoundingBox().inflate(maxRadius + 2.0, 8.0, maxRadius + 2.0);
+        List<LivingEntity> blockers = level.getEntitiesOfClass(LivingEntity.class, searchArea,
+                entity -> entity != this && entity.isAlive() && !entity.isSpectator());
+        AABB arena = (this.getDungeon() != null && !pursuingOutsideRoom()) ? this.getArenaBounds() : null;
+        double halfW = this.getBbWidth() * 0.5;
+        double bbH = this.getBbHeight();
+        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
         Vec3 airFallback = null;
         for (double radius : FLASH_SEARCH_RADII) {
             for (int sector = 0; sector < 16; sector++) {
                 double theta = angle + sector * Mth.TWO_PI / 16.0;
                 double x = target.getX() + Math.cos(theta) * radius;
                 double z = target.getZ() + Math.sin(theta) * radius;
-                int minFloor = getPhase() >= 2 ? targetY - 1 : targetY - 4;
+                if (arena != null && (x - halfW < arena.minX || x + halfW > arena.maxX
+                        || z - halfW < arena.minZ || z + halfW > arena.maxZ)) {
+                    continue;
+                }
+                int bx = Mth.floor(x);
+                int bz = Mth.floor(z);
+                if (!level.hasChunk(bx >> 4, bz >> 4)) {
+                    continue;
+                }
                 for (int y = targetY + 3; y >= minFloor; y--) {
+                    if (arena != null && (y < arena.minY || y + bbH > arena.maxY)) continue;
+                    probe.set(bx, y - 1, bz);
+                    BlockState under = level.getBlockState(probe);
+                    if (!under.isFaceSturdy(level, probe, Direction.UP) || !under.getFluidState().isEmpty()) continue;
+                    probe.set(bx, y, bz);
+                    if (level.getBlockState(probe).blocksMotion()) continue;
                     Vec3 feet = new Vec3(x, y, z);
-                    if (isSafeFlashStepDestination(level, feet, target, true)) {
+                    if (isSafeFlashStepDestination(level, feet, target, true, blockers)) {
+                        this.plannedFlashNeedsFloor = true;
                         return feet;
                     }
                 }
-                if (getPhase() >= 2 && airFallback == null) {
+                if (phase2 && airFallback == null) {
                     Vec3 hover = new Vec3(x, target.getY() + CombatGeometry.LOW_HOVER_HEIGHT, z);
-                    if (isSafeFlashStepDestination(level, hover, target, false)) airFallback = hover;
+                    if (isSafeFlashStepDestination(level, hover, target, false, blockers)) {
+                        airFallback = hover;
+                    }
                 }
             }
+        }
+        if (airFallback != null) {
+            this.plannedFlashNeedsFloor = false;
         }
         return airFallback;
     }
 
-    private boolean isSafeFlashStepDestination(ServerLevel level, Vec3 feet, LivingEntity target, boolean needsFloor) {
+    private boolean isSafeFlashStepDestination(ServerLevel level, Vec3 feet, LivingEntity target, boolean needsFloor,
+                                               @Nullable List<LivingEntity> blockers) {
         AABB body = this.getBoundingBox().move(feet.subtract(this.position()));
-        BlockPos floorMin = BlockPos.containing(body.minX + 0.03, feet.y - 0.01, body.minZ + 0.03);
-        BlockPos floorMax = BlockPos.containing(body.maxX - 0.03, feet.y - 0.01, body.maxZ - 0.03);
-        if (!level.getWorldBorder().isWithinBounds(body) || level.isOutsideBuildHeight(floorMin)
-                || !level.hasChunksAt(floorMin, BlockPos.containing(body.maxX, body.maxY, body.maxZ))) {
-            return false;
-        }
-        if (this.getDungeon() != null) {
+        if (this.getDungeon() != null && !pursuingOutsideRoom()) {
             AABB arena = this.getArenaBounds();
             if (body.minX < arena.minX || body.maxX > arena.maxX || body.minY < arena.minY
                     || body.maxY > arena.maxY || body.minZ < arena.minZ || body.maxZ > arena.maxZ) {
                 return false;
             }
         }
+        BlockPos floorMin = BlockPos.containing(body.minX + 0.03, feet.y - 0.01, body.minZ + 0.03);
+        BlockPos floorMax = BlockPos.containing(body.maxX - 0.03, feet.y - 0.01, body.maxZ - 0.03);
+        if (!level.getWorldBorder().isWithinBounds(body) || level.isOutsideBuildHeight(floorMin)
+                || !level.hasChunksAt(floorMin, BlockPos.containing(body.maxX, body.maxY, body.maxZ))) {
+            return false;
+        }
         if (needsFloor) {
             for (BlockPos floor : BlockPos.betweenClosed(floorMin, floorMax)) {
                 BlockState state = level.getBlockState(floor);
-                if (!state.isFaceSturdy(level, floor, Direction.UP) || !state.getFluidState().isEmpty()
-                        || WalkNodeEvaluator.getBlockPathTypeStatic(level(), floor.above().mutable()) != BlockPathTypes.WALKABLE) {
+                if (!state.isFaceSturdy(level, floor, Direction.UP) || !state.getFluidState().isEmpty()) {
                     return false;
                 }
             }
         }
-        if (!level.noCollision(this, body) || level.containsAnyLiquid(body)
-                || !level.getEntitiesOfClass(LivingEntity.class, body, entity ->
-                        entity != this && entity.isAlive() && !entity.isSpectator()).isEmpty()) {
+        if (blockers != null) {
+            for (LivingEntity entity : blockers) {
+                if (entity.getBoundingBox().intersects(body)) {
+                    return false;
+                }
+            }
+        } else if (!level.getEntitiesOfClass(LivingEntity.class, body, entity ->
+                entity != this && entity.isAlive() && !entity.isSpectator()).isEmpty()) {
+            return false;
+        }
+        if (!level.noCollision(this, body) || level.containsAnyLiquid(body)) {
             return false;
         }
         Vec3 eyes = feet.add(0, this.getEyeHeight(), 0);
-        return level.clip(new ClipContext(eyes, target.getEyePosition(), ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS;
+        if (level.clip(new ClipContext(eyes, target.getEyePosition(), ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, this)).getType() != HitResult.Type.MISS) {
+            return false;
+        }
+        if (needsFloor) {
+            for (BlockPos floor : BlockPos.betweenClosed(floorMin, floorMax)) {
+                if (WalkNodeEvaluator.getBlockPathTypeStatic(level(), floor.above().mutable()) != BlockPathTypes.WALKABLE) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private void emitFlash(ServerLevel level, Vec3 pos, boolean burst) {
@@ -1300,6 +1460,9 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
                 double dy = Mth.clamp((desiredY - this.getY()) * 0.18, -0.22, 0.28);
                 this.setDeltaMovement(0.0, dy, 0.0);
                 playExcaliburChargeAccents(stageTick);
+                if (stageTick == EXCALIBUR_BEAM_START_TICK) {
+                    this.lastExcaliburClearProgress = -1.0F;
+                }
                 if (stageTick >= EXCALIBUR_BEAM_START_TICK && stageTick % 4 == 0) {
                     float bp = Mth.clamp((stageTick - EXCALIBUR_BEAM_START_TICK) / (float) (EXCALIBUR_WINDUP - EXCALIBUR_BEAM_START_TICK), 0.0F, 1.0F);
                     // Progressively vaporize breakable blocks touched by the colossal growing Excalibur pillar (zero drops!)
@@ -2114,8 +2277,8 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
         }
     }
 
-    private boolean vaporizeExcaliburBlock(ServerLevel level, BlockPos pos) {
-        BlockState state = level.getBlockState(pos);
+    private boolean vaporizeExcaliburBlock(ServerLevel level, BlockPos pos, BlockState state,
+                                           @Nullable AABB roomBounds, @Nullable ThroneRoof.Recorder roofRecorder) {
         if (state.isAir() || state.hasBlockEntity()
                 || state.is(AetherBlocks.BOSS_DOORWAY_ANGELIC_STONE.get())
                 || state.is(AetherBlocks.BOSS_DOORWAY_LIGHT_ANGELIC_STONE.get())
@@ -2124,40 +2287,106 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
             return false;
         }
         if (state.getDestroySpeed(level, pos) < 0) {
-            if (getDungeon() == null || !ExcaliburGeometry.insideTemple(getDungeon().roomBounds(),
+            if (roomBounds == null || !ExcaliburGeometry.insideTemple(roomBounds,
                     pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) return false;
             if (!state.is(AetherBlocks.LOCKED_ANGELIC_STONE.get())
                     && !state.is(AetherBlocks.LOCKED_LIGHT_ANGELIC_STONE.get())
                     && !state.is(AetherBlocks.TRAPPED_ANGELIC_STONE.get())
                     && !state.is(AetherBlocks.TRAPPED_LIGHT_ANGELIC_STONE.get())) return false;
         }
-        if (!level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)) return false;
-        if (getDungeon() != null) ThroneRoof.remember(level, getDungeon().roomBounds(), pos, state);
+        if (!level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS)) return false;
+        if (roofRecorder != null) roofRecorder.remember(pos, state);
         return true;
     }
 
     private void destroyExcaliburPillarBlocks(ServerLevel sl, float beamProgress) {
         ExcaliburGeometry.Pillar pillar = ExcaliburGeometry.pillar(beamProgress);
+        double cx = getX();
         double baseY = getY() + ExcaliburGeometry.HILT_HEIGHT;
+        double cz = getZ();
         int minY = Math.max(sl.getMinBuildHeight(), Mth.floor(baseY));
         int maxY = Math.min(sl.getMaxBuildHeight() - 1, Mth.floor(baseY + pillar.height()));
+        boolean incremental = this.lastExcaliburClearProgress >= 0.0F
+                && beamProgress > this.lastExcaliburClearProgress
+                && Math.abs(cx - this.lastExcaliburX) < 0.25
+                && Math.abs(getY() - this.lastExcaliburY) < 0.25
+                && Math.abs(cz - this.lastExcaliburZ) < 0.25;
+        ExcaliburGeometry.Pillar prevPillar = incremental ? ExcaliburGeometry.pillar(this.lastExcaliburClearProgress) : null;
+        int prevMaxY = prevPillar != null ? Math.min(sl.getMaxBuildHeight() - 1, Mth.floor(baseY + prevPillar.height())) : Integer.MIN_VALUE;
+
+        AABB roomBounds = getDungeon() != null ? getDungeon().roomBounds() : null;
+        ThroneRoof.Recorder roofRecorder = roomBounds != null ? ThroneRoof.beginRemember(sl, roomBounds) : null;
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         int sparkBudget = 5;
+        int minSection = sl.getMinSection();
+        int lastChunkX = Integer.MIN_VALUE;
+        int lastChunkZ = Integer.MIN_VALUE;
+        LevelChunk cachedChunk = null;
+
         for (int y = minY; y <= maxY; y++) {
-            double radius = pillar.radiusAt((float) (y + 0.5 - baseY));
-            for (int x = Mth.floor(getX() - radius); x <= Mth.floor(getX() + radius); x++) {
-                double dx = x + 0.5 - getX();
+            float relY = (float) (y + 0.5 - baseY);
+            double radius = pillar.radiusAt(relY);
+            double innerR = (prevPillar != null && y <= prevMaxY - 1)
+                    ? Math.max(0.0, prevPillar.radiusAt(relY) - 0.75)
+                    : 0.0;
+            double innerRSq = innerR * innerR;
+            int secIdx = (y >> 4) - minSection;
+
+            for (int x = Mth.floor(cx - radius); x <= Mth.floor(cx + radius); x++) {
+                double dx = x + 0.5 - cx;
                 double spanSq = radius * radius - dx * dx;
                 if (spanSq < 0) continue;
                 double span = Math.sqrt(spanSq);
-                for (int z = Mth.ceil(getZ() - span - 0.5); z <= Mth.floor(getZ() + span - 0.5); z++) {
-                    if (vaporizeExcaliburBlock(sl, cursor.set(x, y, z)) && sparkBudget > 0 && random.nextFloat() < 0.12F) {
+                int zMin = Mth.ceil(cz - span - 0.5);
+                int zMax = Mth.floor(cz + span - 0.5);
+                int skipStart = Integer.MAX_VALUE;
+                int skipEnd = Integer.MIN_VALUE;
+                if (innerRSq > 0.0) {
+                    double innerSpanSq = innerRSq - dx * dx;
+                    if (innerSpanSq > 0.0) {
+                        double innerSpan = Math.sqrt(innerSpanSq);
+                        skipStart = Mth.ceil(cz - innerSpan - 0.5);
+                        skipEnd = Mth.floor(cz + innerSpan - 0.5);
+                    }
+                }
+                int chunkX = x >> 4;
+                for (int z = zMin; z <= zMax; z++) {
+                    if (z >= skipStart && z <= skipEnd) {
+                        z = skipEnd;
+                        continue;
+                    }
+                    int chunkZ = z >> 4;
+                    if (chunkX != lastChunkX || chunkZ != lastChunkZ) {
+                        cachedChunk = sl.getChunkSource().getChunkNow(chunkX, chunkZ);
+                        lastChunkX = chunkX;
+                        lastChunkZ = chunkZ;
+                    }
+                    if (cachedChunk == null) {
+                        z = (chunkZ << 4) + 15;
+                        continue;
+                    }
+                    LevelChunkSection[] sections = cachedChunk.getSections();
+                    if (secIdx < 0 || secIdx >= sections.length) continue;
+                    LevelChunkSection section = sections[secIdx];
+                    if (section == null || section.hasOnlyAir()) {
+                        z = (chunkZ << 4) + 15;
+                        continue;
+                    }
+                    BlockState state = section.getBlockState(x & 15, y & 15, z & 15);
+                    if (state.isAir()) continue;
+                    if (vaporizeExcaliburBlock(sl, cursor.set(x, y, z), state, roomBounds, roofRecorder)
+                            && sparkBudget > 0 && random.nextFloat() < 0.12F) {
                         sparkBudget--;
                         sl.sendParticles(GOLD_SPARK, x + 0.5, y + 0.5, z + 0.5, 1, 0.15, 0.15, 0.15, 0.04);
                     }
                 }
             }
         }
+        if (roofRecorder != null) roofRecorder.finish();
+        this.lastExcaliburClearProgress = beamProgress;
+        this.lastExcaliburX = cx;
+        this.lastExcaliburY = getY();
+        this.lastExcaliburZ = cz;
     }
 
     private void destroyExcaliburCleaveBlocks(ServerLevel sl, Vec3 groundOrigin, Vec3 fwd) {
@@ -2166,19 +2395,46 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
         AABB bounds = new AABB(groundOrigin, end).inflate(ExcaliburGeometry.HALF_WIDTH + 0.5);
         int minY = Math.max(sl.getMinBuildHeight(), Mth.ceil(groundOrigin.y));
         int maxY = Math.min(sl.getMaxBuildHeight() - 1, minY + ExcaliburGeometry.CUT_HEIGHT - 1);
+        AABB roomBounds = getDungeon() != null ? getDungeon().roomBounds() : null;
+        ThroneRoof.Recorder roofRecorder = roomBounds != null ? ThroneRoof.beginRemember(sl, roomBounds) : null;
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         int sparkBudget = 9;
+        int minSection = sl.getMinSection();
+        int lastChunkX = Integer.MIN_VALUE;
+        int lastChunkZ = Integer.MIN_VALUE;
+        LevelChunk cachedChunk = null;
+
         for (int x = Mth.floor(bounds.minX); x <= Mth.floor(bounds.maxX); x++) {
+            int chunkX = x >> 4;
             for (int z = Mth.floor(bounds.minZ); z <= Mth.floor(bounds.maxZ); z++) {
                 if (!ExcaliburGeometry.insideCut(x + 0.5 - groundOrigin.x, z + 0.5 - groundOrigin.z, fwd.x, fwd.z)) continue;
+                int chunkZ = z >> 4;
+                if (chunkX != lastChunkX || chunkZ != lastChunkZ) {
+                    cachedChunk = sl.getChunkSource().getChunkNow(chunkX, chunkZ);
+                    lastChunkX = chunkX;
+                    lastChunkZ = chunkZ;
+                }
+                if (cachedChunk == null) continue;
+                LevelChunkSection[] sections = cachedChunk.getSections();
                 for (int y = minY; y <= maxY; y++) {
-                    if (vaporizeExcaliburBlock(sl, cursor.set(x, y, z)) && sparkBudget > 0 && random.nextFloat() < 0.08F) {
+                    int secIdx = (y >> 4) - minSection;
+                    if (secIdx < 0 || secIdx >= sections.length) continue;
+                    LevelChunkSection section = sections[secIdx];
+                    if (section == null || section.hasOnlyAir()) {
+                        y = ((y >> 4) << 4) + 15;
+                        continue;
+                    }
+                    BlockState state = section.getBlockState(x & 15, y & 15, z & 15);
+                    if (state.isAir()) continue;
+                    if (vaporizeExcaliburBlock(sl, cursor.set(x, y, z), state, roomBounds, roofRecorder)
+                            && sparkBudget > 0 && random.nextFloat() < 0.08F) {
                         sparkBudget--;
                         sl.sendParticles(WHITE_SPARK, x + 0.5, y + 0.5, z + 0.5, 1, 0.2, 0.2, 0.2, 0.06);
                     }
                 }
             }
         }
+        if (roofRecorder != null) roofRecorder.finish();
     }
 
     private void fireIrregularScatterFeathers(ServerLevel sl, LivingEntity target, int count) {
@@ -2227,7 +2483,7 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     }
 
     private double getArenaFloorY(LivingEntity fallbackTarget) {
-        if (this.entityData.get(DATA_THRONE)) {
+        if (this.entityData.get(DATA_THRONE) || pursuingOutsideRoom()) {
             return findFloorYBelow(fallbackTarget.position());
         }
         if (this.getDungeon() != null) {
@@ -2254,7 +2510,7 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     }
 
     private Vec3 clampInsideArena(Vec3 pos) {
-        if (this.getDungeon() == null) {
+        if (this.getDungeon() == null || pursuingOutsideRoom()) {
             return pos;
         }
         var b = this.getDungeon().roomBounds();
@@ -2298,11 +2554,15 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
         if (isValidHostileTarget(primary) && seen.add(primary.getId())) {
             list.add(primary);
         }
+        // Keep area attacks local when the duel moves away from the throne.
+        boolean outside = pursuingOutsideRoom();
+        var searchBox = getArenaBounds().inflate(6.0);
+        if (outside) searchBox = searchBox.move(position().subtract(searchBox.getCenter()));
         LivingEntity revenge = this.getLastHurtByMob();
-        if (isValidHostileTarget(revenge) && seen.add(revenge.getId())) {
+        if (isValidHostileTarget(revenge) && (!outside || searchBox.intersects(revenge.getBoundingBox()))
+                && seen.add(revenge.getId())) {
             list.add(revenge);
         }
-        var searchBox = getArenaBounds().inflate(6.0);
         for (LivingEntity ent : this.level().getEntitiesOfClass(LivingEntity.class, searchBox, this::isValidHostileTarget)) {
             if (seen.add(ent.getId())) {
                 list.add(ent);
@@ -2318,10 +2578,11 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
     }
 
     private static final java.util.function.Supplier<Music> QUEEN_MUSIC = com.google.common.base.Suppliers.memoize(() -> new Music(ModRegistries.MUSIC_VALKYRIE_QUEEN.getHolder().orElseThrow(), 0, 0, true));
+    private static final java.util.function.Supplier<Music> VANILLA_QUEEN_MUSIC = com.google.common.base.Suppliers.memoize(() -> new Music(AetherSoundEvents.MUSIC_BOSS_VALKYRIE_QUEEN.getHolder().orElseThrow(), 0, 0, true));
 
     @Override
     public Music getBossMusic() {
-        return QUEEN_MUSIC.get();
+        return AetherReforgedConfig.useVanillaBossMusic() ? VANILLA_QUEEN_MUSIC.get() : QUEEN_MUSIC.get();
     }
 
     @Override

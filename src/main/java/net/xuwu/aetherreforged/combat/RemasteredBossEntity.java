@@ -42,8 +42,15 @@ import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Shared foundation for all three Remastered Aether Bosses.
@@ -69,6 +76,13 @@ public abstract class RemasteredBossEntity<T extends RemasteredBossEntity<T>>
             SynchedEntityData.defineId(RemasteredBossEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Component> DATA_BOSS_NAME =
             SynchedEntityData.defineId(RemasteredBossEntity.class, EntityDataSerializers.COMPONENT);
+
+    private static final Map<ServerLevel, Set<RemasteredBossEntity<?>>> LOADED_BOSSES = new WeakHashMap<>();
+
+    public static Collection<RemasteredBossEntity<?>> getLoadedBosses(ServerLevel level) {
+        Set<RemasteredBossEntity<?>> set = LOADED_BOSSES.get(level);
+        return set == null ? List.of() : set;
+    }
 
     protected final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     protected final BossActionController actionController = new BossActionController();
@@ -269,7 +283,7 @@ public abstract class RemasteredBossEntity<T extends RemasteredBossEntity<T>>
         this.setBossFight(true);
         this.setPhase(1);
         this.actionController.reset();
-        this.setSecondaryValue(this.getSecondaryMax());
+        this.refillSecondaryBar();
         if (this.dungeon != null) {
             this.closeRoom();
         }
@@ -355,9 +369,26 @@ public abstract class RemasteredBossEntity<T extends RemasteredBossEntity<T>>
     }
 
     @Override
+    public void onAddedToWorld() {
+        super.onAddedToWorld();
+        if (this.level() instanceof ServerLevel sl) {
+            LOADED_BOSSES.computeIfAbsent(sl, ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(this);
+        }
+    }
+
+    @Override
     public void onRemovedFromWorld() {
-        if (!this.level().isClientSide() && this.usesCustomBossHud()) {
-            this.removeBossEvent();
+        if (this.level() instanceof ServerLevel sl) {
+            Set<RemasteredBossEntity<?>> set = LOADED_BOSSES.get(sl);
+            if (set != null) {
+                set.remove(this);
+                if (set.isEmpty()) {
+                    LOADED_BOSSES.remove(sl);
+                }
+            }
+            if (this.usesCustomBossHud()) {
+                this.removeBossEvent();
+            }
         }
         super.onRemovedFromWorld();
     }
@@ -507,8 +538,17 @@ public abstract class RemasteredBossEntity<T extends RemasteredBossEntity<T>>
 
     protected List<Player> getArenaPlayers() {
         AABB bounds = getArenaBounds().inflate(2.0);
-        return this.level().getEntitiesOfClass(Player.class, bounds,
-                p -> p.isAlive() && !p.isSpectator() && !p.isCreative());
+        List<? extends Player> players = this.level().players();
+        if (players.isEmpty()) {
+            return List.of();
+        }
+        List<Player> result = new ArrayList<>();
+        for (Player p : players) {
+            if (p.isAlive() && !p.isSpectator() && !p.isCreative() && bounds.intersects(p.getBoundingBox())) {
+                result.add(p);
+            }
+        }
+        return result;
     }
 
     protected List<LivingEntity> getArenaVictims() {

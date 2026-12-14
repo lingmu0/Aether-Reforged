@@ -1,5 +1,6 @@
 package net.xuwu.aetherreforged.combat;
 
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -10,8 +11,24 @@ public final class CombatGeometry {
 
     private CombatGeometry() {}
 
+    // Leaving the throne room is allowed. A long-distance teleport away from the Queen ends pursuit.
+    public static boolean inQueenPursuitRange(AABB room, Vec3 queen, Vec3 target, double followRange) {
+        double range = followRange * 2.0;
+        return room.contains(target) || queen.distanceToSqr(target) <= range * range;
+    }
+
     public static double lowHoverVelocity(double feetY, double targetFeetY) {
         return net.minecraft.util.Mth.clamp((targetFeetY + LOW_HOVER_HEIGHT - feetY) * 0.32, -0.55, 0.45);
+    }
+
+    /** Keep the horizontal sweep independent of tracking. Pitch passes through torso height
+     * at the target's current radius and the ray continues just beyond that point. */
+    public static Vec3 heliosBeamOffset(Vec3 emitter, Vec3 targetCenter, double yawRad) {
+        double radius = Math.max(0.05, targetCenter.subtract(emitter).horizontalDistance());
+        double drop = Math.max(0.15, emitter.y - targetCenter.y);
+        Vec3 aim = new Vec3(-Math.sin(yawRad) * radius, -drop, Math.cos(yawRad) * radius);
+        double length = aim.length();
+        return aim.scale(Math.min(32.0, length + Math.min(6.0, length / drop)) / length);
     }
 
     public record RayAim(float yaw, float pitch, float length) {}

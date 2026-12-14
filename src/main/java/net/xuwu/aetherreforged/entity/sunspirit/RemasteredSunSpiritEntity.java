@@ -7,6 +7,9 @@ import com.aetherteam.aether.entity.monster.dungeon.FireMinion;
 import com.aetherteam.aether.item.AetherItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.Music;
 import net.minecraft.sounds.SoundEvent;
@@ -42,7 +45,10 @@ import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.core.object.PlayState;
 import software.bernie.geckolib.core.animation.RawAnimation;
 
+import org.joml.Vector3f;
+
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -50,9 +56,9 @@ import java.util.function.Function;
 /**
  * Remastered Sun Spirit — Sovereign of the Solar Citadel.
  * Upgrades the classic ice-vs-fire duel into a brisk, high-agency finale:
- * - Solar Aegis shield can be shattered via BOTH forgiving Frost Core deflections AND interactive arena Frost Sundial Crystals!
+ * - Solar Aegis shield can be shattered by deflecting Frost Cores.
  * - Shattering Solar Aegis triggers a 9-second Frozen Solar Eclipse vulnerability window (authentic cyan-ice visual state!).
- * - Phase II Eternal Noon unleashes Supernova Meteors, 180-degree Helios Beam sweeps, and thrilling 3-shot Frost Volleys!
+ * - Phase II Eternal Noon unleashes Supernova Meteors, 130-degree Helios Beam sweeps, and thrilling 3-shot Frost Volleys!
  */
 public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSunSpiritEntity> {
     private static final BossAction ACTION_SOLAR_BARRAGE = new BossAction(
@@ -80,12 +86,57 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
     );
 
     private final List<Vec3> sunPillarTargets = new ArrayList<>();
-    private double beamStartYawRad = 0.0;
+    public static final double BEAM_HEIGHT = 2.2;
+    private static final EntityDataAccessor<Vector3f> BEAM_OFFSET =
+            SynchedEntityData.defineId(RemasteredSunSpiritEntity.class, EntityDataSerializers.VECTOR3);
+    private final Map<Integer, Integer> nextBeamHit = new HashMap<>();
+    private Vec3 previousBeam = Vec3.ZERO;
+    private Vec3 currentBeam = Vec3.ZERO;
+    private double beamStartYawRad;
     private int volleyParryChain = 0;
 
     public RemasteredSunSpiritEntity(EntityType<? extends RemasteredSunSpiritEntity> type, Level level) {
         super(type, level, BossEvent.BossBarColor.YELLOW);
         this.setNoGravity(true);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.entityData.define(BEAM_OFFSET, new Vector3f());
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide()) {
+            Vector3f offset = entityData.get(BEAM_OFFSET);
+            previousBeam = currentBeam;
+            currentBeam = offset.lengthSquared() == 0 ? Vec3.ZERO : new Vec3(offset.x, offset.y, offset.z);
+        }
+    }
+
+    public Vec3 beamOffset(float partialTick) {
+        if (currentBeam == Vec3.ZERO || previousBeam == Vec3.ZERO) return currentBeam;
+        return previousBeam.lerp(currentBeam, partialTick);
+    }
+
+    private void clearBeam() {
+        if (entityData.get(BEAM_OFFSET).lengthSquared() == 0) return;
+        entityData.set(BEAM_OFFSET, new Vector3f());
+        nextBeamHit.clear();
+        setXRot(0.0F);
+    }
+
+    private Vec3 aimBeam(LivingEntity target, double yaw) {
+        Vec3 start = position().add(0, BEAM_HEIGHT, 0);
+        Vec3 offset = CombatGeometry.heliosBeamOffset(start, target.getBoundingBox().getCenter(), yaw);
+        var aim = CombatGeometry.aimRay(Vec3.ZERO, offset);
+        setYRot(aim.yaw());
+        yBodyRot = yHeadRot = getYRot();
+        setXRot(aim.pitch());
+        entityData.set(BEAM_OFFSET, new Vector3f((float) offset.x, (float) offset.y, (float) offset.z));
+        return start.add(offset);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -175,12 +226,6 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
         }
     }
 
-    public void onFrostPillarSurge() {
-        this.reduceSecondaryBar(this.getSecondaryMax() * 0.36F);
-        super.hurt(this.damageSources().freeze(), 12.0F);
-        this.playSound(AetherSoundEvents.ENTITY_SUN_SPIRIT_HURT.get(), 1.4F, 0.95F);
-    }
-
     @Override
     protected void onDropBossRewards(DamageSource source) {
         this.spawnAtLocation(new ItemStack(ModRegistries.SOLAR_EMBER.get(), 1 + this.random.nextInt(2)));
@@ -246,7 +291,7 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
         if (this.isStaggered()) {
             return super.hurt(source, amount * 1.35F);
         }
-        // Solar Aegis active: heavy fire resistance & melee singe; nudges player to use Frost Cores / Frost Sundial Pillars!
+        // Solar Aegis active: heavy fire resistance & melee singe; nudges player to use Frost Cores.
         if (source.getDirectEntity() instanceof LivingEntity attacker && !source.is(DamageTypeTags.IS_PROJECTILE)) {
             attacker.setSecondsOnFire(3);
         }
@@ -257,15 +302,26 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
     protected boolean usesCustomBossHud() { return true; }
 
     @Override
+    public void aiStep() {
+        if (!this.level().isClientSide() && !this.isBossFight() && this.isAlive()) {
+            return;
+        }
+        super.aiStep();
+    }
+
+    @Override
     protected void serverBossTick() {
         if (!isBossFight() && hasAssignedOpponent()) startBossEncounter(null);
         super.serverBossTick();
+        if (!isBossFight() || actionController.getCurrentAction() != ACTION_HELIOS_BEAM
+                || actionController.getCurrentStage() == BossAction.ActionStage.RECOVERY) clearBeam();
         if (!this.isBossFight()) {
             this.setDeltaMovement(Vec3.ZERO);
             return;
         }
         LivingEntity target = acquireTarget();
         if (target == null) {
+            clearBeam();
             this.setDeltaMovement(Vec3.ZERO);
             return;
         }
@@ -366,18 +422,12 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
             }
             case "helios_beam" -> {
                 if (stageTick == 0) {
-                    this.beamStartYawRad = CombatGeometry.yawDegreesToRad(this.getYRot()) - Math.toRadians(65.0);
+                    Vec3 delta = target.position().subtract(position());
+                    beamStartYawRad = Math.atan2(-delta.x, delta.z) - Math.toRadians(65.0);
                     this.playSound(SoundEvents.BEACON_ACTIVATE, 1.8F, 0.85F);
                 }
-                // Turn into the warning line during the gather, then hold its direction through release.
-                this.setYRot(Mth.approachDegrees(getYRot(), (float) Math.toDegrees(beamStartYawRad), 7));
-                this.yBodyRot = this.yHeadRot = getYRot();
-                if (stageTick % 5 == 0) {
-                    Vec3 s = this.position().add(0, 2.2, 0);
-                    Vec3 d = new Vec3(-Math.sin(beamStartYawRad), -0.1, Math.cos(beamStartYawRad)).normalize();
-                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_RAY,
-                            s, s.add(d.scale(26.0)), 0.18F, 6, 0x99FFCC33);
-                }
+                float yaw = Mth.approachDegrees(getYRot(), (float) Math.toDegrees(beamStartYawRad), 10);
+                aimBeam(target, Math.toRadians(yaw));
             }
             case "frost_volley" -> {
                 if (stageTick == 0) {
@@ -475,24 +525,17 @@ public class RemasteredSunSpiritEntity extends RemasteredBossEntity<RemasteredSu
                 }
             }
             case "helios_beam" -> {
-                double progress = stageTick / (double) action.activeTicks();
-                double currentYaw = this.beamStartYawRad + Math.toRadians(130.0) * progress;
-                this.setYRot((float) Math.toDegrees(currentYaw));
-                this.yBodyRot = this.getYRot();
-                this.yHeadRot = this.getYRot();
-                Vec3 start = this.position().add(0, 2.2, 0);
-                Vec3 dir = new Vec3(-Math.sin(currentYaw), -0.1, Math.cos(currentYaw)).normalize();
-                Vec3 end = start.add(dir.scale(28.0));
-                if (stageTick % 2 == 0) {
-                    ModNetworking.broadcastTelegraph(sl, ModNetworking.TelegraphKind.SOLAR_RAY,
-                            start, end, 0.52F, 4, 0xEEFFD242);
-                }
-                if (stageTick % 4 == 0) {
-                    for (LivingEntity p : getArenaVictims()) {
-                        if (CombatGeometry.distanceToSegment(start, end, p.position().add(0, 1.0, 0)) <= 1.35) {
-                            p.hurt(new DamageSource(damageSources().inFire().typeHolder(), this, this), scaledDamage(7.5F));
-                            p.setSecondsOnFire(5);
-                        }
+                double progress = stageTick / (double) (action.activeTicks() - 1);
+                double yaw = beamStartYawRad + Math.toRadians(130.0) * progress;
+                Vec3 start = position().add(0, BEAM_HEIGHT, 0);
+                Vec3 end = aimBeam(target, yaw);
+                // Check each sweep step so distant players cannot fall between four-tick samples.
+                for (LivingEntity p : getArenaVictims()) {
+                    if (stageTick < nextBeamHit.getOrDefault(p.getId(), 0)) continue;
+                    if (CombatGeometry.distanceToSegment(start, end, p.getBoundingBox().getCenter()) <= 1.35) {
+                        nextBeamHit.put(p.getId(), stageTick + 4);
+                        p.hurt(new DamageSource(damageSources().inFire().typeHolder(), this, this), scaledDamage(7.5F));
+                        p.setSecondsOnFire(5);
                     }
                 }
             }

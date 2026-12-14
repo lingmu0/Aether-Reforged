@@ -45,11 +45,13 @@ public class LittleSliderEntity extends Monster {
             new DustParticleOptions(new Vector3f(1.0F, 0.08F, 0.08F), 1.0F);
     private static final int ACTIVATION_TICK = 32;
     private static final double HOVER_CLEARANCE = 0.4;
+    private static final double DUNGEON_WAKE_RADIUS = 28.0;
 
     @Nullable
     private UUID bossUuid;
     private int ageTicks = 0;
     private double floorY = Double.NaN;
+    private boolean dungeonSleeping = false;
 
     public LittleSliderEntity(EntityType<? extends LittleSliderEntity> type, Level level) {
         super(type, level);
@@ -109,7 +111,30 @@ public class LittleSliderEntity extends Monster {
 
     @Override
     public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
-        super.lerpTo(x, y, z, yRot, xRot, 2, teleport);
+        super.lerpTo(x, y, z, yRot, xRot, 3, teleport);
+    }
+
+    @Override
+    public void setTarget(@Nullable LivingEntity target) {
+        if (target != null) {
+            this.dungeonSleeping = false;
+        }
+        super.setTarget(target);
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        this.dungeonSleeping = false;
+        return super.hurt(source, amount);
+    }
+
+    @Override
+    public void aiStep() {
+        if (this.dungeonSleeping && !this.level().isClientSide() && this.bossUuid == null
+                && this.onGround() && this.getDeltaMovement().lengthSqr() < 1.0E-4) {
+            return;
+        }
+        super.aiStep();
     }
 
     @Override
@@ -125,7 +150,22 @@ public class LittleSliderEntity extends Monster {
             }
             return;
         }
-        if (this.bossUuid == null || !this.isAlive()) {
+        if (this.bossUuid == null) {
+            if (this.isAlive()) {
+                if (this.getTarget() != null || this.hurtTime > 0 || this.getLastHurtByMob() != null) {
+                    this.dungeonSleeping = false;
+                } else if (this.tickCount == 1 || (this.tickCount + this.getId()) % 20 == 0) {
+                    this.dungeonSleeping = !this.level().hasNearbyAlivePlayer(
+                            this.getX(), this.getY(), this.getZ(), DUNGEON_WAKE_RADIUS);
+                    if (this.dungeonSleeping) {
+                        this.getNavigation().stop();
+                    }
+                }
+            }
+            return;
+        }
+        this.dungeonSleeping = false;
+        if (!this.isAlive()) {
             return;
         }
 

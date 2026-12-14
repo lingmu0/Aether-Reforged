@@ -47,7 +47,9 @@ import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumPortalBlock;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumPortalBlockEntity;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumReturnBlock;
 import net.xuwu.aetherreforged.worldgen.structure.BronzeSanctumStructure;
+import net.xuwu.aetherreforged.worldgen.structure.SilverAcropolisFacadePiece;
 import net.xuwu.aetherreforged.worldgen.structure.SilverAcropolisStructure;
+import net.xuwu.aetherreforged.worldgen.structure.SilverGrandThroneHallPiece;
 import net.xuwu.aetherreforged.worldgen.structure.SilverThroneRoomPiece;
 import net.xuwu.aetherreforged.worldgen.structure.SolarCitadelStructure;
 
@@ -132,15 +134,15 @@ public final class ModRegistries {
     // --- Remastered Boss Entities ---
     public static final RegistryObject<EntityType<RemasteredSliderEntity>> REMASTERED_SLIDER =
             ENTITIES.register("remastered_slider", () -> EntityType.Builder.of(RemasteredSliderEntity::new, MobCategory.MONSTER)
-                    .sized(2.05F, 2.05F).fireImmune().clientTrackingRange(12).updateInterval(1).build("remastered_slider"));
+                    .sized(2.05F, 2.05F).fireImmune().clientTrackingRange(12).updateInterval(2).build("remastered_slider"));
 
     public static final RegistryObject<EntityType<LittleSliderEntity>> LITTLE_SLIDER =
             ENTITIES.register("little_slider", () -> EntityType.Builder.of(LittleSliderEntity::new, MobCategory.MONSTER)
-                    .sized(0.95F, 0.95F).fireImmune().clientTrackingRange(10).updateInterval(1).build("little_slider"));
+                    .sized(0.95F, 0.95F).fireImmune().clientTrackingRange(10).updateInterval(3).build("little_slider"));
 
     public static final RegistryObject<EntityType<SliderConstructEntity>> SLIDER_CONSTRUCT =
             ENTITIES.register("slider_construct", () -> EntityType.Builder.<SliderConstructEntity>of(SliderConstructEntity::new, MobCategory.MISC)
-                    .sized(0.8F, 0.8F).fireImmune().clientTrackingRange(14).updateInterval(1).build("slider_construct"));
+                    .sized(0.8F, 0.8F).fireImmune().clientTrackingRange(14).updateInterval(2).build("slider_construct"));
 
     public static final RegistryObject<EntityType<SliderWallMuralEntity>> SLIDER_WALL_MURAL =
             ENTITIES.register("slider_wall_mural", () -> EntityType.Builder.<SliderWallMuralEntity>of(SliderWallMuralEntity::new, MobCategory.MISC)
@@ -160,48 +162,48 @@ public final class ModRegistries {
 
     public static final RegistryObject<EntityType<LegendarySunSpiritEntity>> LEGENDARY_SUN_SPIRIT =
             ENTITIES.register("legendary_sun_spirit", () -> EntityType.Builder.of(LegendarySunSpiritEntity::new, MobCategory.MONSTER)
-                    .sized(3.2F, 3.6F).fireImmune().clientTrackingRange(20).updateInterval(1).build("legendary_sun_spirit"));
+                    .sized(3.2F, 3.6F).fireImmune().clientTrackingRange(20).updateInterval(2).build("legendary_sun_spirit"));
 
     public static final RegistryObject<EntityType<SunConstructEntity>> SUN_CONSTRUCT =
             ENTITIES.register("sun_construct", () -> EntityType.Builder.<SunConstructEntity>of(SunConstructEntity::new, MobCategory.MISC)
-                    .sized(1.4F, 1.4F).fireImmune().clientTrackingRange(20).updateInterval(1).build("sun_construct"));
+                    .sized(1.4F, 1.4F).fireImmune().clientTrackingRange(20).updateInterval(2).build("sun_construct"));
 
     // --- Boss Projectiles & Interactive Arena Entities ---
     public static final RegistryObject<EntityType<SliderStonePlateEntity>> SLIDER_STONE_PLATE =
             ENTITIES.register("slider_stone_plate", () -> EntityType.Builder.<SliderStonePlateEntity>of(SliderStonePlateEntity::new, MobCategory.MISC)
-                    .sized(0.8F, 0.5F).clientTrackingRange(8).updateInterval(2).build("slider_stone_plate"));
+                    .sized(0.8F, 0.5F).clientTrackingRange(8).updateInterval(3).build("slider_stone_plate"));
 
     public static final RegistryObject<EntityType<ValkyrieThunderOrbEntity>> VALKYRIE_THUNDER_ORB =
             ENTITIES.register("valkyrie_thunder_orb", () -> EntityType.Builder.<ValkyrieThunderOrbEntity>of(ValkyrieThunderOrbEntity::new, MobCategory.MISC)
-                    .sized(0.42F, 0.42F).clientTrackingRange(10).updateInterval(1).build("valkyrie_thunder_orb"));
+                    .sized(0.42F, 0.42F).clientTrackingRange(10).updateInterval(2).build("valkyrie_thunder_orb"));
 
     public static final RegistryObject<EntityType<ValkyrieHeavenSpearEntity>> VALKYRIE_HEAVEN_SPEAR =
             ENTITIES.register("valkyrie_heaven_spear", () -> EntityType.Builder.<ValkyrieHeavenSpearEntity>of(ValkyrieHeavenSpearEntity::new, MobCategory.MISC)
-                    .sized(1.0F, 3.0F).clientTrackingRange(10).updateInterval(1).build("valkyrie_heaven_spear"));
+                    .sized(1.0F, 3.0F).clientTrackingRange(10).updateInterval(3).build("valkyrie_heaven_spear"));
 
     public static final RegistryObject<EntityType<ValkyrieFeatherBladeEntity>> VALKYRIE_FEATHER_BLADE =
             ENTITIES.register("valkyrie_feather_blade", () -> EntityType.Builder.<ValkyrieFeatherBladeEntity>of(ValkyrieFeatherBladeEntity::new, MobCategory.MISC)
-                    .sized(0.55F, 0.55F).clientTrackingRange(12).updateInterval(1).build("valkyrie_feather_blade"));
+                    .sized(0.55F, 0.55F).clientTrackingRange(12).updateInterval(4).build("valkyrie_feather_blade"));
 
     public static final RegistryObject<EntityType<ValkyrieBoomerangLanceEntity>> VALKYRIE_BOOMERANG_LANCE =
             ENTITIES.register("valkyrie_boomerang_lance", () -> EntityType.Builder.<ValkyrieBoomerangLanceEntity>of(ValkyrieBoomerangLanceEntity::new, MobCategory.MISC)
-                    .sized(0.75F, 0.75F).fireImmune().clientTrackingRange(14).updateInterval(1).build("valkyrie_boomerang_lance"));
+                    .sized(0.75F, 0.75F).fireImmune().clientTrackingRange(14).updateInterval(2).build("valkyrie_boomerang_lance"));
 
     public static final RegistryObject<EntityType<ValkyrieSeraphCloneEntity>> VALKYRIE_SERAPH_CLONE =
             ENTITIES.register("valkyrie_seraph_clone", () -> EntityType.Builder.<ValkyrieSeraphCloneEntity>of(ValkyrieSeraphCloneEntity::new, MobCategory.MISC)
-                    .sized(1.05F, 3.45F).fireImmune().clientTrackingRange(14).updateInterval(1).build("valkyrie_seraph_clone"));
+                    .sized(1.05F, 3.45F).fireImmune().clientTrackingRange(14).updateInterval(2).build("valkyrie_seraph_clone"));
 
     public static final RegistryObject<EntityType<SunFrostOrbEntity>> SUN_FROST_ORB =
             ENTITIES.register("sun_frost_orb", () -> EntityType.Builder.<SunFrostOrbEntity>of(SunFrostOrbEntity::new, MobCategory.MISC)
-                    .sized(1.1F, 1.1F).clientTrackingRange(10).updateInterval(1).build("sun_frost_orb"));
+                    .sized(1.1F, 1.1F).clientTrackingRange(10).updateInterval(4).build("sun_frost_orb"));
 
     public static final RegistryObject<EntityType<SunSolarFireballEntity>> SUN_SOLAR_FIREBALL =
             ENTITIES.register("sun_solar_fireball", () -> EntityType.Builder.<SunSolarFireballEntity>of(SunSolarFireballEntity::new, MobCategory.MISC)
-                    .sized(0.85F, 0.85F).clientTrackingRange(10).updateInterval(1).build("sun_solar_fireball"));
+                    .sized(0.85F, 0.85F).clientTrackingRange(10).updateInterval(4).build("sun_solar_fireball"));
 
     public static final RegistryObject<EntityType<SunMeteorEntity>> SUN_METEOR =
             ENTITIES.register("sun_meteor", () -> EntityType.Builder.<SunMeteorEntity>of(SunMeteorEntity::new, MobCategory.MISC)
-                    .sized(2.2F, 2.2F).clientTrackingRange(12).updateInterval(1).build("sun_meteor"));
+                    .sized(2.2F, 2.2F).clientTrackingRange(12).updateInterval(10).build("sun_meteor"));
 
     public static final RegistryObject<EntityType<FrostSundialCrystalEntity>> FROST_SUNDIAL_CRYSTAL =
             ENTITIES.register("frost_sundial_crystal", () -> EntityType.Builder.<FrostSundialCrystalEntity>of(FrostSundialCrystalEntity::new, MobCategory.MISC)
@@ -239,6 +241,10 @@ public final class ModRegistries {
             STRUCTURE_PIECES.register("silver_acropolis_piece", () -> SilverAcropolisStructure.Piece::new);
     public static final RegistryObject<StructurePieceType> SILVER_THRONE_ROOM_PIECE =
             STRUCTURE_PIECES.register("silver_throne_room", () -> SilverThroneRoomPiece::new);
+    public static final RegistryObject<StructurePieceType> SILVER_GRAND_THRONE_HALL_PIECE =
+            STRUCTURE_PIECES.register("silver_grand_throne_hall", () -> SilverGrandThroneHallPiece::new);
+    public static final RegistryObject<StructurePieceType> SILVER_ACROPOLIS_FACADE_PIECE =
+            STRUCTURE_PIECES.register("silver_acropolis_facade", () -> SilverAcropolisFacadePiece::new);
     public static final RegistryObject<StructurePieceType> SOLAR_CITADEL_PIECE =
             STRUCTURE_PIECES.register("solar_citadel_piece", () -> SolarCitadelStructure.Piece::new);
 

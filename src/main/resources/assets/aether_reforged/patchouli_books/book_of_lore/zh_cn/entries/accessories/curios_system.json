@@ -1,0 +1,18 @@
+{
+  "name": "Curios 饰品栏位说明",
+  "icon": "aether:valkyrie_gloves",
+  "category": "aether_reforged:accessories",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Curios 饰品系统",
+      "text": "天境饰品基于 $(#D49A2A)Curios API$() 运行，打开背包点击饰品栏图标（或按饰品快捷键）即可装备各类天境饰品。$(br2)本模组还为全部具有特殊效果的天境装备、工具、护甲套装与饰品补充了详细的鼠标悬停词条说明。"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "饰品栏位对应关系",
+      "text": "$(li)$(l)手部（Hands / 手套）$()：全部天境手套（提供近战攻击加成与套装判定）。$(li)$(l)项链（Necklace / 吊坠）$()：铁/金/紫晶/寒冰吊坠。$(li)$(l)戒指（Ring / 戒指 ×2）$()：铁/金/紫晶/寒冰戒指。$(li)$(l)背部（Back / 披风）$()：各类披风与隐身斗篷。$(li)$(l)护符（Charm / 杂项 ×2）$()：再生之石、铁气泡、黄金羽毛等。$(li)$(l)护盾（Body / 盾牌）$()：斥力护盾。"
+    }
+  ]
+}

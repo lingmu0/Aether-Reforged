@@ -1,0 +1,38 @@
+{
+  "name": "全天境饰品详细效果",
+  "icon": "aether:regeneration_stone",
+  "category": "aether_reforged:accessories",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:regeneration_stone",
+      "title": "再生之石 / 铁气泡 / 黄金羽毛",
+      "text": "$(li)$(l)再生之石$()：每 2.5 秒（50 tick）回复 1 点生命值（半颗心）。$(li)$(l)铁气泡$()：水下持续锁定氧气值，无限水下呼吸。$(li)$(l)黄金羽毛$()：大幅缓降并免疫摔落伤害（潜行速降），且可在细雪上行走。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:shield_of_repulsion",
+      "title": "斥力护盾",
+      "text": "佩戴于躯干（Body）或护符（Charm）栏位。$(br2)$(l)静止站立时$()自动展开蓝色护盾力场，反弹射向你的箭矢与弹射物并消耗 1 点耐久；移动时护盾自动转为休眠状态。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:ice_ring",
+      "title": "寒冰与紫晶饰品",
+      "text": "$(li)$(l)寒冰戒指 / 寒冰吊坠$()：行走时自动将脚下水冻结为冰、岩浆凝固为黑曜石，并免疫岩浆块烫伤（触发冻结消耗耐久）。$(li)$(l)紫晶戒指 / 紫晶吊坠$()：提升挖掘速度，耐久越低增速越高（满耐久约 +15%，低耐久可超 +150%），双紫晶戒指可叠加。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:agility_cape",
+      "title": "披风与隐身斗篷",
+      "text": "$(li)$(l)敏捷披风$()：步高 +0.5 格，可直接迈上整格方块（潜行暂停）。$(li)$(l)武神披风$()：缓降免疫摔落 + 可在细雪上行走。$(li)$(l)隐身斗篷$()：完全隐身并大幅降低怪物索敌距离（按键可开关）。$(li)$(l)史莱姆披风$()：安抚天境史莱姆并允许骑乘。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:golden_gloves",
+      "title": "手套与金饰",
+      "text": "$(li)$(l)各类手套$()：佩戴于手部栏位增加近战攻击力，并且是重力矿/武神/海神/凤凰/黑曜石完整套装的必备组件；紫晶手套伤害随耐久降低而增强。$(li)$(l)金手套 / 金戒指 / 金吊坠$()：穿戴后使下界猪灵对你保持中立。"
+    }
+  ]
+}

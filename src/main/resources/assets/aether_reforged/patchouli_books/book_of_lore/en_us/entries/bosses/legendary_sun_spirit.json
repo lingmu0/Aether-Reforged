@@ -1,0 +1,18 @@
+{
+  "name": "Legendary Sun Spirit",
+  "icon": "aether_reforged:solar_ember",
+  "category": "aether_reforged:bosses",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Solar Shield & Glacial Counters",
+      "text": "Protected by a 3,000-point $(#3898FF)Solar Shield$() that blocks direct HP damage.$(br2)$(l)How to Break It$(): Punch back its $(#66CCFF)Iceballs$() (1,000 shield dmg) or approach/strike the Phase 2 $(#66CCFF)Ice Spears$() embedded in the floor (1,500 shield dmg). Shattering the shield freezes the Boss for a long damage window!"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Phase 2 & Solar Ultimate",
+      "text": "$(li)Depleting Phase 1 triggers a skippable (hold Shift) awakening into the $(#FF6A00)Legendary Sun Spirit$().$(li)$(l)Predictive Snipe Rays$(): Lead your movement speed — pause or reverse right as they lock.$(li)$(l)Rotating Laser Fence$(): Walk cleanly through the safe open gaps spaced along the spinning cyan wall.$(li)$(l)Ultimate — Rising Lava$(): Solar updrafts grant temporary flight — stay airborne to dodge orbiting molten beams, pillars, and stone walls!"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Curios Accessory Slots",
+  "icon": "aether:valkyrie_gloves",
+  "category": "aether_reforged:accessories",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Curios Accessory System",
+      "text": "Aether accessories run on $(#D49A2A)Curios API$(). Open your inventory and click the accessory icon (or press the accessory hotkey) to equip all Aether accessories.$(br2)Aether: Reforged also adds detailed hover tooltips describing every special weapon, tool, armor set bonus, and accessory effect."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Slot Mapping",
+      "text": "$(li)$(l)Hands / Gloves$(): All Aether Gloves (melee damage + 5-piece armor sets).$(li)$(l)Necklace / Pendant$(): Iron, Golden, Zanite, and Ice Pendants.$(li)$(l)Ring (×2)$(): Iron, Golden, Zanite, and Ice Rings.$(li)$(l)Back / Cape$(): All Aether Capes & Invisibility Cloak.$(li)$(l)Charm / Accessory (×2)$(): Regeneration Stone, Iron Bubble, Golden Feather, etc.$(li)$(l)Body / Shield$(): Shield of Repulsion."
+    }
+  ]
+}

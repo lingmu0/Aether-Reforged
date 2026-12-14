@@ -14,7 +14,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.xuwu.aetherreforged.combat.RemasteredBossEntity;
 import net.xuwu.aetherreforged.core.ModRegistries;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 
 /** A permanent carved relief whose light follows the Slider in its arena. */
 public class SliderWallMuralEntity extends Entity {
@@ -29,6 +34,8 @@ public class SliderWallMuralEntity extends Entity {
     private boolean resolveEncounter = true;
     private boolean backlightsNeedUpdate = true;
     private int activeSliderId;
+    @Nullable
+    private List<BlockPos> cachedLightPositions;
 
     public SliderWallMuralEntity(EntityType<? extends SliderWallMuralEntity> type, Level level) {
         super(type, level);
@@ -80,8 +87,8 @@ public class SliderWallMuralEntity extends Entity {
             // Murals and the Slider can load in either order, including after a rematch.
             int state = RemasteredSliderEntity.VISUAL_ASLEEP;
             int sliderId = this.activeSliderId;
-            for (RemasteredSliderEntity boss : level.getEntitiesOfClass(RemasteredSliderEntity.class,
-                    this.getBoundingBox().inflate(64.0))) {
+            for (RemasteredBossEntity<?> loaded : RemasteredBossEntity.getLoadedBosses(level)) {
+                if (!(loaded instanceof RemasteredSliderEntity boss) || boss.isRemoved()) continue;
                 int bossState = boss.muralState();
                 if (bossState != RemasteredSliderEntity.VISUAL_ASLEEP && boss.muralBounds().contains(this.position())) {
                     state = bossState;
@@ -104,25 +111,52 @@ public class SliderWallMuralEntity extends Entity {
         this.resolveEncounter = true;
         this.backlightsNeedUpdate = true;
         this.activeSliderId = 0;
+        this.cachedLightPositions = null;
         this.entityData.set(DATA_VISUAL_STATE, RemasteredSliderEntity.VISUAL_ASLEEP);
     }
 
     private void updateBacklights(ServerLevel level, boolean lit) {
+        int expected = lit ? 0 : 15;
+        int target = lit ? 15 : 0;
+        if (this.cachedLightPositions != null) {
+            this.backlightsNeedUpdate = false;
+            for (BlockPos pos : this.cachedLightPositions) {
+                if (level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) == null) {
+                    this.backlightsNeedUpdate = true;
+                    continue;
+                }
+                BlockState block = level.getBlockState(pos);
+                if (block.is(Blocks.LIGHT) && block.getValue(LightBlock.LEVEL) == expected) {
+                    level.setBlock(pos, block.setValue(LightBlock.LEVEL, target), Block.UPDATE_CLIENTS);
+                }
+            }
+            return;
+        }
         // The template embeds up to three vanilla light blocks in the recess behind each relief.
         Direction back = Direction.fromYRot(this.getFacingYaw());
         Direction side = back.getClockWise();
         BlockPos first = this.blockPosition().relative(back).relative(side, -1).below(2);
         BlockPos last = this.blockPosition().relative(back, 3).relative(side);
         this.backlightsNeedUpdate = false;
+        List<BlockPos> discovered = new ArrayList<>(3);
+        boolean incomplete = false;
         for (BlockPos pos : BlockPos.betweenClosed(first, last)) {
             if (level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) == null) {
                 this.backlightsNeedUpdate = true;
+                incomplete = true;
                 continue;
             }
             BlockState block = level.getBlockState(pos);
-            if (block.is(Blocks.LIGHT) && block.getValue(LightBlock.LEVEL) == (lit ? 0 : 15)) {
-                level.setBlock(pos.immutable(), block.setValue(LightBlock.LEVEL, lit ? 15 : 0), Block.UPDATE_CLIENTS);
+            if (block.is(Blocks.LIGHT)) {
+                BlockPos immutable = pos.immutable();
+                discovered.add(immutable);
+                if (block.getValue(LightBlock.LEVEL) == expected) {
+                    level.setBlock(immutable, block.setValue(LightBlock.LEVEL, target), Block.UPDATE_CLIENTS);
+                }
             }
+        }
+        if (!incomplete) {
+            this.cachedLightPositions = discovered.isEmpty() ? List.of() : discovered;
         }
     }
 

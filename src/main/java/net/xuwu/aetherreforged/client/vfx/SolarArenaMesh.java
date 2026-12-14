@@ -61,7 +61,8 @@ final class SolarArenaMesh {
 
     private SolarArenaMesh() {}
 
-    static Prepared build(BlockRenderDispatcher renderer, DimensionType dimension, Biome biome) {
+    static Prepared build(BlockRenderDispatcher renderer, DimensionType dimension, Biome biome,
+                          SolarShaderBridge.Materials materials) {
         SolarSanctumArenaLoader.ArenaData data = SolarSanctumArenaLoader.load();
         LongSet surfaces = new LongOpenHashSet();
         ArenaView view = new ArenaView(data, dimension, biome);
@@ -89,7 +90,9 @@ final class SolarArenaMesh {
                     pos.set(x, y, z);
                     if (!fluid.isEmpty()) {
                         LayerBuilder layer = layer(target, ItemBlockRenderTypes.getRenderLayer(fluid));
+                        if (materials != null) materials.begin(layer.vertices, fluid.createLegacyBlock(), pos, true);
                         renderer.renderLiquid(pos, view, layer.terrain.at(pos, surfaces, true), state, fluid);
+                        if (materials != null) materials.end(layer.vertices);
                     }
                     if (modelBlock) {
                         var model = renderer.getBlockModel(state);
@@ -98,8 +101,11 @@ final class SolarArenaMesh {
                         poses.last().pose().translation(x, y, z);
                         for (RenderType type : model.getRenderTypes(state, random, modelData)) {
                             if (RenderType.chunkBufferLayers().contains(type)) {
-                                renderer.renderBatched(state, pos, view, poses, layer(target, type).terrain.at(pos, surfaces, false),
+                                LayerBuilder layer = layer(target, type);
+                                if (materials != null) materials.begin(layer.vertices, state, pos, false);
+                                renderer.renderBatched(state, pos, view, poses, layer.terrain.at(pos, surfaces, false),
                                         true, random, modelData, type);
+                                if (materials != null) materials.end(layer.vertices);
                             }
                         }
                     }

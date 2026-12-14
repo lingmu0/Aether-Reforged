@@ -1,0 +1,25 @@
+{
+  "name": "Rematch, Whistle & Config",
+  "icon": "aether_reforged:rematch_token",
+  "category": "aether_reforged:reforged",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether_reforged:rematch_token",
+      "title": "Rematch Token",
+      "text": "Found in Aether dungeon chests. Right-click inside a Bronze, Silver, or Gold boss chamber to restore the arena with its entrance unlocked and respawn the boss (reset the Legendary Sun Spirit from the outer Gold Dungeon)."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether_reforged:seraph_whistle",
+      "title": "Seraph Whistle",
+      "text": "Hold right-click to rapid-fire high-speed Radiant Feather Blades synchronized to your Attack Speed attribute, inheriting your Attack Damage with zero ammo cost."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Trophies & Configuration",
+      "text": "Defeating each Legendary Boss drops its unique core trophy: $(l)Carved Core Shard$(), $(l)Valkyrie Plume$(), and $(l)Solar Ember$().$(br2)Customize boss HP/damage multipliers, multiplayer scaling, vanilla vs. custom boss music, Valkyrie Queen posture bar settings, and anti-cheese damage caps in $(l)config/aether_reforged-common.toml$()."
+    }
+  ]
+}

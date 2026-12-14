@@ -67,6 +67,7 @@ dependencies {
     implementation fg.deobf("local:aether:1.20.1-1.5.2")
     implementation fg.deobf("local:geckolib:4.8.4")
     implementation fg.deobf("local:nitrogen:1.0.12")
+    compileOnly fg.deobf("local:patchouli:1.20.1-84.1-forge")
     testImplementation files('libs/mclib-20.jar')
     compileOnly files('libs/mixinextras-common.jar')
     annotationProcessor files('libs/mixinextras-common.jar')
@@ -107,7 +108,8 @@ jar {
 }
 
 tasks.register('verifyReforged', JavaExec) {
-    dependsOn testClasses
+    dependsOn testClasses, 'reobfJar'
+    systemProperty 'reforged.testJar', tasks.named('jar').get().archiveFile.get().asFile.absolutePath
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'net.xuwu.aetherreforged.AetherReforgedVerificationTest'
 }

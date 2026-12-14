@@ -1,0 +1,19 @@
+{
+  "name": "白银神殿 · 云巅王座厅",
+  "icon": "aether:angelic_stone",
+  "category": "aether_reforged:dungeons",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "结构与试炼改造",
+      "text": "重置后的白银神殿耸立于更高云层之中，保留经典的走廊与宝箱结构，但将首领厅重筑为宽阔平整的$(l)六柱云巅王座大厅$()。$(br2)六名各具专属双技能的$(l)武神近卫$()分立于六根圣柱之上，拱卫高踞王座的武神女王。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:silver_dungeon_key",
+      "title": "免收集奖牌的荣誉车轮战",
+      "text": "无需再刷满 10 枚胜利奖牌！直接右键王座上的武神女王即可开启试炼：六名近卫将按两两一组依次跃下柱子迎战（每名均会掉落胜利奖牌）。全数击败后再次右键女王，即可正式开启决斗。"
+    }
+  ]
+}

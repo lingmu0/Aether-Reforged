@@ -1,6 +1,12 @@
 package net.xuwu.aetherreforged.client.vfx;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraftforge.client.event.RegisterShadersEvent;
+import net.xuwu.aetherreforged.AetherReforged;
+import java.io.IOException;
+import net.minecraftforge.fml.ModList;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -86,6 +92,24 @@ public final class ValkyrieVfxRenderer {
     private static final List<GoldCrackFx> CRACKS = new ArrayList<>();
     private static final List<CrossSanctumFx> CROSS_SANCTUMS = new ArrayList<>();
     private static final List<ValkyrieSlashFx> VALKYRIE_SLASHES = new ArrayList<>();
+    private static final Matrix4f BLADE_VIEW = new Matrix4f();
+    private static final Matrix4f BLADE_PROJECTION = new Matrix4f();
+    private static ShaderInstance bladeShader;
+    private static boolean bladeCaptured;
+
+    public static void registerBladeShader(RegisterShadersEvent event) {
+        bladeShader = null;
+        try {
+            var id = ResourceLocation.fromNamespaceAndPath(AetherReforged.MOD_ID, "excalibur_light");
+            var file = ModList.get().getModFileById(AetherReforged.MOD_ID).getFile();
+            var resources = new SolarPreviewResources(event.getResourceProvider(), file.findResource(""));
+            event.registerShader(new ShaderInstance(resources, id, DefaultVertexFormat.POSITION_COLOR),
+                    shader -> bladeShader = shader);
+        } catch (IOException ex) {
+            AetherReforged.LOGGER.warn("Using vanilla position-color shader for Excalibur", ex);
+        }
+    }
+
     private static final ExcaliburDepth BLADE_DEPTH = new ExcaliburDepth();
     private static final List<RemasteredValkyrieQueenEntity> BLADES = new ArrayList<>();
     private static final Map<RemasteredValkyrieQueenEntity, ExcaliburChargeHum> EXCALIBUR_HUMS = new HashMap<>();
@@ -232,12 +256,13 @@ public final class ValkyrieVfxRenderer {
 
         if (beamTick >= 6 && STREAKS.size() < 360) {
             for (int i = 0; i < 2 + (int) (3 * ease); i++) {
-                double a = tick * .36 + i * 2.40;
+                double a = tick * ((i & 1) == 0 ? .53 : -.67) + i * 2.40;
                 double radius = 1.5 + rand.nextDouble() * 3.5;
                 Vec3 offset = new Vec3(Math.sin(a) * radius, -3.4 + rand.nextDouble(), Math.cos(a) * radius);
                 STREAKS.add(ChargeStreak.homing(() -> entity.position().add(LIVE_GUARD_OFFSETS.getOrDefault(
                         entity.getId(), new Vec3(0, ExcaliburGeometry.HILT_HEIGHT, 0))),
-                        () -> entity.isAlive() && showBlade(entity), offset, new Vec3(0, 1, 0), 1.3,
+                        () -> entity.isAlive() && showBlade(entity), offset, new Vec3(0, 1, 0),
+                        (i % 2 == 0 ? 1 : -1) * (2.6 + rand.nextDouble() * 2.2),
                         13 + rand.nextInt(6), .045F, 1.5F, 1, .83F, .26F, .85F));
             }
         }
@@ -450,6 +475,7 @@ public final class ValkyrieVfxRenderer {
         EXCALIBUR_HUMS.values().forEach(soundManager::stop);
         EXCALIBUR_HUMS.clear();
         BLADES.clear();
+        bladeCaptured = false;
         BLADE_DEPTH.release();
         SLASHES.clear();
         CRACKS.clear();
@@ -505,24 +531,51 @@ public final class ValkyrieVfxRenderer {
         Vec3 cam = camera.getPosition();
         PoseStack poseStack = event.getPoseStack();
         float partialTick = event.getPartialTick();
+        if (!BLADES.isEmpty() && SolarShaderBridge.shadowPass()) return;
         if (late) {
-            if (BLADES.isEmpty()) return;
-            // LevelRenderer has popped the view transform before AFTER_LEVEL.
-            poseStack.pushPose();
+            if (!bladeCaptured || BLADES.isEmpty()) return;
+            bladeCaptured = false;
+            // Vertices already contain the view transform. Never multiply the
+            // event pose by itself or use the pack's fullscreen composite matrix.
+            PoseStack bladePose = new PoseStack();
+            bladePose.mulPoseMatrix(BLADE_VIEW);
+            var stack = RenderSystem.getModelViewStack();
+            var projection = new Matrix4f(RenderSystem.getProjectionMatrix());
+            var sorting = RenderSystem.getVertexSorting();
+            var previous = RenderSystem.getShader();
+            stack.pushPose();
             try {
-                poseStack.mulPoseMatrix(event.getPoseStack().last().pose());
+                stack.setIdentity();
+                RenderSystem.applyModelViewMatrix();
+                RenderSystem.setProjectionMatrix(BLADE_PROJECTION, VertexSorting.DISTANCE_TO_ORIGIN);
                 BLADE_DEPTH.composite(mc.getMainRenderTarget(), () -> {
                     for (var queen : BLADES) {
                         if (queen.level() == mc.level && showBlade(queen))
-                            renderColossalExcaliburBeamWorld(poseStack, cam, queen, partialTick);
+                            renderColossalExcaliburBeamWorld(bladePose, cam, queen, partialTick);
                     }
                 });
             } finally {
-                poseStack.popPose();
+                stack.popPose();
+                RenderSystem.applyModelViewMatrix();
+                RenderSystem.setProjectionMatrix(projection, sorting);
+                RenderSystem.setShader(() -> previous);
             }
             return;
         }
-        if (!BLADES.isEmpty()) BLADE_DEPTH.capture(mc.getMainRenderTarget());
+        bladeCaptured = !BLADES.isEmpty();
+        if (bladeCaptured) {
+            BLADE_VIEW.set(poseStack.last().pose());
+            var look = camera.getLookVector();
+            float alignment = -(BLADE_VIEW.m02() * look.x() + BLADE_VIEW.m12() * look.y() + BLADE_VIEW.m22() * look.z());
+            if (!BLADE_VIEW.isFinite() || alignment < .995F) {
+                BLADE_VIEW.rotationX(camera.getXRot() * Mth.DEG_TO_RAD)
+                        .rotateY((camera.getYRot() + 180) * Mth.DEG_TO_RAD);
+            }
+            BLADE_PROJECTION.set(event.getProjectionMatrix());
+            if (!BLADE_PROJECTION.isFinite() || BLADE_PROJECTION.m23() == 0)
+                BLADE_PROJECTION.set(RenderSystem.getProjectionMatrix());
+            BLADE_DEPTH.capture(mc.getMainRenderTarget());
+        }
 
         // 2. Render whimravager-style textured additive streaks & golden star-flashes
         if (!STREAKS.isEmpty() || !FLARES.isEmpty()) {
@@ -612,18 +665,18 @@ public final class ValkyrieVfxRenderer {
         RenderSystem.enableBlend();
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.setShader(() -> bladeShader != null ? bladeShader : GameRenderer.getPositionColorShader());
         RenderSystem.setShaderColor(1, 1, 1, 1);
         try {
             RenderSystem.defaultBlendFunc();
             BufferBuilder solid = Tesselator.getInstance().getBuilder();
-        solid.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            solid.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             ExcaliburLight.blade(solid, blade, pillar, swing, ignition, length);
             BufferUploader.drawWithShader(solid.end());
 
             RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
             BufferBuilder glow = Tesselator.getInstance().getBuilder();
-        glow.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            glow.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             ExcaliburLight.gather(glow, local, blade, pillar, age, (float) guard.y, swing, ignition, length);
             BufferUploader.drawWithShader(glow.end());
         } finally {
@@ -648,47 +701,37 @@ public final class ValkyrieVfxRenderer {
         Vector3f rightVec = new Vector3f(1.0F, 0.0F, 0.0F).rotate(camRot);
         Vector3f upVec = new Vector3f(0.0F, 1.0F, 0.0F).rotate(camRot);
 
-        RenderSystem.setShaderTexture(0, TEX_FLASH);
-        BufferBuilder flashBuf = Tesselator.getInstance().getBuilder();
-        flashBuf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        boolean anyFlash = false;
-        for (ChargeStreak s : STREAKS) {
-            if (s.emitQuad(flashBuf, mat, cam, partialTick)) {
-                anyFlash = true;
+        try {
+            RenderSystem.setShaderTexture(0, TEX_FLASH);
+            BufferBuilder flashBuf = Tesselator.getInstance().getBuilder();
+            flashBuf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            for (ChargeStreak streak : STREAKS) {
+                streak.emitQuad(flashBuf, mat, cam, partialTick);
             }
-        }
-        for (ChargeFlare f : FLARES) {
-            if (!f.isStar && f.emitQuad(flashBuf, mat, cam, rightVec, upVec, partialTick)) {
-                anyFlash = true;
+            for (ChargeFlare flare : FLARES) {
+                if (!flare.isStar) flare.emitQuad(flashBuf, mat, cam, rightVec, upVec, partialTick);
             }
-        }
-        if (anyFlash) {
-            BufferBuilder.RenderedBuffer mesh = flashBuf.endOrDiscardIfEmpty();
-            if (mesh != null) {
-                BufferUploader.drawWithShader(mesh);
-            }
-        }
+            finishChargeBatch(flashBuf);
 
-        RenderSystem.setShaderTexture(0, TEX_GLOW);
-        BufferBuilder starBuf = Tesselator.getInstance().getBuilder();
-        starBuf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        boolean anyStar = false;
-        for (ChargeFlare f : FLARES) {
-            if (f.isStar && f.emitQuad(starBuf, mat, cam, rightVec, upVec, partialTick)) {
-                anyStar = true;
+            RenderSystem.setShaderTexture(0, TEX_GLOW);
+            BufferBuilder starBuf = Tesselator.getInstance().getBuilder();
+            starBuf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            for (ChargeFlare flare : FLARES) {
+                if (flare.isStar) flare.emitQuad(starBuf, mat, cam, rightVec, upVec, partialTick);
             }
+            finishChargeBatch(starBuf);
+        } finally {
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.depthMask(true);
+            RenderSystem.enableCull();
+            RenderSystem.disableBlend();
         }
-        if (anyStar) {
-            BufferBuilder.RenderedBuffer mesh = starBuf.endOrDiscardIfEmpty();
-            if (mesh != null) {
-                BufferUploader.drawWithShader(mesh);
-            }
-        }
+    }
 
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.depthMask(true);
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
+    // Even an empty batch must end before another effect or the particle engine begins.
+    private static void finishChargeBatch(BufferBuilder buffer) {
+        BufferBuilder.RenderedBuffer mesh = buffer.endOrDiscardIfEmpty();
+        if (mesh != null) BufferUploader.drawWithShader(mesh);
     }
 
     private static void drawHorizontalRing(VertexConsumer vc, Matrix4f m, float outerR, float innerR, int segs,
@@ -1317,17 +1360,17 @@ public final class ValkyrieVfxRenderer {
             return true;
         }
 
-        boolean emitQuad(BufferBuilder bb, Matrix4f mat, Vec3 cam, float pt) {
+        void emitQuad(BufferBuilder bb, Matrix4f mat, Vec3 cam, float pt) {
             float lifeFrac = Mth.clamp((this.age + pt) / this.maxAge, 0.0F, 1.0F);
             float halfW = this.width * 0.5F * (this.thinOut ? (1.0F - lifeFrac) : 1.0F);
             if (halfW <= 0.002F) {
-                return false;
+                return;
             }
             float fadeIn = this.mode == StreakMode.HOMING ? Mth.clamp((this.age + pt) * 0.5F, 0.0F, 1.0F) : 1.0F;
             float fadeOut = this.thinOut ? (1.0F - lifeFrac * lifeFrac) : 1.0F;
             float alpha = this.maxAlpha * fadeIn * fadeOut;
             if (alpha <= 0.01F) {
-                return false;
+                return;
             }
 
             Vector3f head;
@@ -1363,7 +1406,7 @@ public final class ValkyrieVfxRenderer {
 
             Vector3f side = new Vector3f(seg).cross(toCam);
             if (side.lengthSquared() < 1.0e-8F) {
-                return false;
+                return;
             }
             side.normalize(halfW);
 
@@ -1376,7 +1419,6 @@ public final class ValkyrieVfxRenderer {
             bb.vertex(mat, v1.x, v1.y, v1.z).uv(1.0F, 1.0F).color(this.r, this.g, this.b, alpha).endVertex();
             bb.vertex(mat, v2.x, v2.y, v2.z).uv(1.0F, 0.0F).color(this.r, this.g, this.b, alpha).endVertex();
             bb.vertex(mat, v3.x, v3.y, v3.z).uv(0.0F, 0.0F).color(this.r, this.g, this.b, alpha).endVertex();
-            return true;
         }
     }
 
@@ -1452,12 +1494,12 @@ public final class ValkyrieVfxRenderer {
             return true;
         }
 
-        boolean emitQuad(BufferBuilder bb, Matrix4f mat, Vec3 cam, Vector3f rightVec, Vector3f upVec, float pt) {
+        void emitQuad(BufferBuilder bb, Matrix4f mat, Vec3 cam, Vector3f rightVec, Vector3f upVec, float pt) {
             float lifeFrac = Mth.clamp((this.age + pt) / this.maxAge, 0.0F, 1.0F);
             float alpha = this.fadeOut ? this.maxAlpha * (1.0F - lifeFrac * lifeFrac) : this.maxAlpha;
             float size = Mth.lerp(lifeFrac, this.startSize, this.endSize) * this.flickerFactor;
             if (size <= 0.005F || alpha <= 0.01F) {
-                return false;
+                return;
             }
             float cx = (float) (Mth.lerp(pt, this.xo, this.x) - cam.x);
             float cy = (float) (Mth.lerp(pt, this.yo, this.y) - cam.y);
@@ -1470,7 +1512,6 @@ public final class ValkyrieVfxRenderer {
             bb.vertex(mat, cx + rx - ux, cy + ry - uy, cz + rz - uz).uv(1.0F, 1.0F).color(this.r, this.g, this.b, alpha).endVertex();
             bb.vertex(mat, cx + rx + ux, cy + ry + uy, cz + rz + uz).uv(1.0F, 0.0F).color(this.r, this.g, this.b, alpha).endVertex();
             bb.vertex(mat, cx - rx + ux, cy - ry + uy, cz - rz + uz).uv(0.0F, 0.0F).color(this.r, this.g, this.b, alpha).endVertex();
-            return true;
         }
     }
 

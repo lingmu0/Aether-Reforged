@@ -6,6 +6,12 @@ public final class ExcaliburIgnitionTest {
     private ExcaliburIgnitionTest() {}
 
     public static void verify() {
+        var speeds = new java.util.HashSet<Float>();
+        for (int i = 0; i < 129; i++) {
+            float omega = ExcaliburLight.orbitSpeed(i);
+            if (Math.abs(omega) < .10F || (omega > 0) != (i % 2 == 0) || !speeds.add(Math.abs(omega)))
+                throw new AssertionError("Expected distinct counter-rotating light trails at index " + i);
+        }
         for (float shaft : new float[] {2.375F, 3.1F}) {
             float previous = 0;
             for (int frame = -180; frame <= 1040; frame++) {

@@ -21,9 +21,13 @@ import java.util.Set;
 
 /** The upper shell belongs to separate pieces. Replaying those would reset unrelated rooms. */
 public final class ThroneRoof extends SavedData {
-    private static final Set<String> MATERIALS = Set.of("holystone", "pillar", "pillar_top", "angelic_stone",
-            "light_angelic_stone", "locked_angelic_stone", "locked_light_angelic_stone",
-            "trapped_angelic_stone", "trapped_light_angelic_stone");
+    private static final Set<String> AETHER_MATERIALS = Set.of(
+            "holystone", "holystone_bricks", "pillar", "pillar_top",
+            "angelic_stone", "light_angelic_stone", "locked_angelic_stone", "locked_light_angelic_stone",
+            "trapped_angelic_stone", "trapped_light_angelic_stone",
+            "angelic_stairs", "angelic_slab", "angelic_wall",
+            "quicksoil_glass", "quicksoil_glass_pane");
+    private static final Set<String> VANILLA_MATERIALS = Set.of("gold_block", "glowstone");
     private final Map<Long, Map<BlockState, LongOpenHashSet>> rooms = new HashMap<>();
 
     private static ThroneRoof get(ServerLevel level) {
@@ -36,14 +40,51 @@ public final class ThroneRoof extends SavedData {
     }
 
     public static void remember(ServerLevel level, AABB room, BlockPos pos, BlockState state) {
-        if (pos.getY() < room.maxY || pos.getX() < room.minX || pos.getX() >= room.maxX
-                || pos.getZ() < room.minZ || pos.getZ() >= room.maxZ) return;
-        var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        if (!id.getNamespace().equals("aether") || !MATERIALS.contains(id.getPath())) return;
-        ThroneRoof data = get(level);
-        data.rooms.computeIfAbsent(key(room), ignored -> new HashMap<>())
-                .computeIfAbsent(state, ignored -> new LongOpenHashSet()).add(pos.asLong());
-        data.setDirty();
+        Recorder recorder = beginRemember(level, room);
+        recorder.remember(pos, state);
+        recorder.finish();
+    }
+
+    public static Recorder beginRemember(ServerLevel level, AABB room) {
+        return new Recorder(level, room);
+    }
+
+    public static final class Recorder {
+        private final ServerLevel level;
+        private final AABB room;
+        private final long roomKey;
+        private ThroneRoof data;
+        private Map<BlockState, LongOpenHashSet> roomMap;
+        private boolean dirty;
+
+        private Recorder(ServerLevel level, AABB room) {
+            this.level = level;
+            this.room = room;
+            this.roomKey = key(room);
+        }
+
+        public void remember(BlockPos pos, BlockState state) {
+            if (pos.getY() < room.maxY || pos.getX() < room.minX || pos.getX() >= room.maxX
+                    || pos.getZ() < room.minZ || pos.getZ() >= room.maxZ) return;
+            var id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            boolean allowed = (id.getNamespace().equals("aether") && AETHER_MATERIALS.contains(id.getPath()))
+                    || (id.getNamespace().equals("minecraft") && VANILLA_MATERIALS.contains(id.getPath()));
+            if (!allowed) return;
+            if (this.data == null) {
+                this.data = get(this.level);
+                this.roomMap = this.data.rooms.computeIfAbsent(this.roomKey, ignored -> new HashMap<>());
+            }
+            if (this.roomMap.computeIfAbsent(state, ignored -> new LongOpenHashSet()).add(pos.asLong())) {
+                this.dirty = true;
+            }
+        }
+
+        public void finish() {
+            if (this.dirty && this.data != null) {
+                this.data.setDirty();
+                this.dirty = false;
+            }
+        }
     }
 
     public static void restore(ServerLevel level, AABB room) {

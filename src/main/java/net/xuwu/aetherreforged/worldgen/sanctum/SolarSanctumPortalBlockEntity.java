@@ -59,13 +59,31 @@ public class SolarSanctumPortalBlockEntity extends BlockEntity {
             }
         }
         double halfWidth = SolarSanctumManager.PIT_RADIUS + 0.5;
-        AABB pitZone = new AABB(cx - halfWidth, portalY - SolarSanctumManager.PIT_DEPTH - 0.5, cz - halfWidth,
-                cx + halfWidth, portalY, cz + halfWidth);
-        List<ServerPlayer> falling = level.getEntitiesOfClass(ServerPlayer.class, pitZone,
-                p -> p.isAlive() && !p.isSpectator() && p.getBoundingBox().maxY <= portalY
-                        && SolarSanctumManager.isPitOpeningBlock(p.getBlockX() - pos.getX(), p.getBlockZ() - pos.getZ()));
-        for (ServerPlayer player : falling) {
-            SolarSanctumManager.handlePitPortalEntry(player, pos);
+        double minX = cx - halfWidth;
+        double maxX = cx + halfWidth;
+        double minY = portalY - SolarSanctumManager.PIT_DEPTH - 0.5;
+        double minZ = cz - halfWidth;
+        double maxZ = cz + halfWidth;
+        List<ServerPlayer> players = source.players();
+        if (players.isEmpty()) {
+            return;
+        }
+        List<ServerPlayer> falling = null;
+        for (ServerPlayer p : players) {
+            if (!p.isAlive() || p.isSpectator()) continue;
+            AABB bb = p.getBoundingBox();
+            if (bb.maxY > portalY || bb.maxX < minX || bb.minX > maxX || bb.maxZ < minZ || bb.minZ > maxZ || bb.maxY < minY) {
+                continue;
+            }
+            if (SolarSanctumManager.isPitOpeningBlock(p.getBlockX() - pos.getX(), p.getBlockZ() - pos.getZ())) {
+                if (falling == null) falling = new java.util.ArrayList<>(2);
+                falling.add(p);
+            }
+        }
+        if (falling != null) {
+            for (ServerPlayer player : falling) {
+                SolarSanctumManager.handlePitPortalEntry(player, pos);
+            }
         }
     }
 }

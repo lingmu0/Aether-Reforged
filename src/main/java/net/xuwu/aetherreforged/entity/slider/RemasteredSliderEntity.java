@@ -26,6 +26,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -42,6 +43,7 @@ import net.minecraft.world.phys.Vec3;
 import net.xuwu.aetherreforged.combat.BossAction;
 import net.xuwu.aetherreforged.combat.BossActionController;
 import net.xuwu.aetherreforged.combat.RemasteredBossEntity;
+import net.xuwu.aetherreforged.core.AetherReforgedConfig;
 import net.xuwu.aetherreforged.core.ModRegistries;
 import net.xuwu.aetherreforged.network.ModNetworking;
 import org.joml.Vector3f;
@@ -50,6 +52,7 @@ import software.bernie.geckolib.core.animation.AnimatableManager;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -130,6 +133,13 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
         FALLING_PERISTELE     // 12 (P2)
     }
 
+    private static final BossActionController.ActionCallbacks NOOP_CALLBACKS = new BossActionController.ActionCallbacks() {
+        @Override public void onActionWindup(BossAction action, int stageTick) {}
+        @Override public void onActionActive(BossAction action, int stageTick) {}
+        @Override public void onActionRecovery(BossAction action, int stageTick) {}
+        @Override public void onActionComplete(BossAction action) {}
+    };
+
     private Lifecycle lifecycle = Lifecycle.DORMANT;
     private int stateTick = 0;
 
@@ -169,6 +179,11 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
     @Nullable
     private Vec3 fallbackArenaCenter;
     private final Map<UUID, Integer> pitFallTimers = new HashMap<>();
+    private final List<UUID> activeMinionIds = new ArrayList<>();
+    private boolean needMinionResync = false;
+    private List<SliderWallMuralEntity> cutsceneMurals = List.of();
+    private long cachedVictimsTick = Long.MIN_VALUE;
+    private List<LivingEntity> cachedVictims = List.of();
 
     // Smooth 60-240 FPS client-side yaw interpolation
     private boolean clientYawInit = false;
@@ -410,14 +425,17 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
     }
 
     @Override
+    public void aiStep() {
+        if (!this.level().isClientSide() && this.lifecycle == Lifecycle.DORMANT && this.isAlive()) {
+            return;
+        }
+        super.aiStep();
+    }
+
+    @Override
     protected void serverBossTick() {
         // Advance actionController so stun/paralysis timers (e.g. post-Ability 08 overheat) count down cleanly
-        this.actionController.tick(new BossActionController.ActionCallbacks() {
-            @Override public void onActionWindup(BossAction action, int stageTick) {}
-            @Override public void onActionActive(BossAction action, int stageTick) {}
-            @Override public void onActionRecovery(BossAction action, int stageTick) {}
-            @Override public void onActionComplete(BossAction action) {}
-        });
+        this.actionController.tick(NOOP_CALLBACKS);
         super.serverBossTick();
         if (!(this.level() instanceof ServerLevel sl) || !this.isAlive()) return;
         if (this.restoreMuralState) {
@@ -502,14 +520,19 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
             ModNetworking.broadcastCameraShake(sl, this.position(), 0.45F, 10);
         }
         if (this.stateTick >= 55 && this.stateTick <= 138) {
+            if (this.stateTick == 55 || this.cutsceneMurals.isEmpty()) {
+                this.cutsceneMurals = getArenaWallMurals(sl);
+            }
             double progress = smoothstep(((this.stateTick - 55) % 24) / 24.0);
-            List<SliderWallMuralEntity> murals = getArenaWallMurals(sl);
+            List<SliderWallMuralEntity> murals = this.cutsceneMurals;
             Vec3 bossMid = this.position().add(0, 1.0, 0);
             if (!murals.isEmpty()) {
                 int stride = Math.max(1, murals.size() / 10);
                 int offset = this.stateTick % stride;
                 for (int i = offset; i < murals.size(); i += stride) {
-                    Vec3 pt = murals.get(i).position().lerp(bossMid, progress);
+                    SliderWallMuralEntity m = murals.get(i);
+                    if (m.isRemoved()) continue;
+                    Vec3 pt = m.position().lerp(bossMid, progress);
                     sl.sendParticles(CYAN_TO_RED, pt.x, pt.y, pt.z, 2, 0.12, 0.12, 0.12, 0.0);
                 }
             } else {
@@ -520,6 +543,8 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
                     sl.sendParticles(CYAN_TO_RED, pt.x, pt.y, pt.z, 3, 0.15, 0.15, 0.15, 0.0);
                 }
             }
+        } else if (this.stateTick == 139 && !this.cutsceneMurals.isEmpty()) {
+            this.cutsceneMurals = List.of();
         }
         // Tick 140: Crimson Explosion + Flip all 35 Wall Murals Crimson + Shatter 4 Quadrant Pits + Full Phase 2 HP Refill!
         if (this.stateTick == 140) {
@@ -599,7 +624,7 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
         }
 
         // Track living Little Sliders -> invulnerable shield status (Ability 04)
-        boolean anyMinionsAlive = !getActiveLittleSliders(sl).isEmpty();
+        boolean anyMinionsAlive = hasActiveLittleSliders(sl);
         this.setShielded(anyMinionsAlive);
         if (anyMinionsAlive && this.tickCount % 20 == 0) {
             for (Player p : getArenaPlayers()) {
@@ -901,6 +926,7 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
                     minion.bindToBoss(this.getUUID(), fy, this.getPhase() >= 2);
                     if (hasAssignedOpponent()) minion.setTarget(getTarget());
                     sl.addFreshEntity(minion);
+                    this.activeMinionIds.add(minion.getUUID());
                 }
             }
             this.slideTriggerActive = true;
@@ -1427,29 +1453,48 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
         }
     }
 
+    public List<LivingEntity> getCachedArenaVictims() {
+        long now = this.level().getGameTime();
+        if (this.cachedVictimsTick != now) {
+            this.cachedVictimsTick = now;
+            this.cachedVictims = getArenaVictims();
+        }
+        return this.cachedVictims;
+    }
+
     private void tickPitFallRescue(ServerLevel sl) {
         double fy = arenaFloorY();
         Vec3 c = arenaCenter();
-        for (LivingEntity p : getArenaVictims()) {
-            if (!(p instanceof Player) && !isBossFight()) continue;
-            if (Math.abs(p.getX() - c.x) <= 20.0 && Math.abs(p.getZ() - c.z) <= 20.0 && p.getY() < fy - 1.5) {
-                p.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 60, 0, false, false));
-                int ticks = this.pitFallTimers.getOrDefault(p.getUUID(), 0) + 1;
-                this.pitFallTimers.put(p.getUUID(), ticks);
-                if (this.isBossFight() && ticks >= 2 && ticks <= 19) {
-                    p.hurt(new net.minecraft.world.damagesource.DamageSource(this.damageSources().magic().typeHolder(), this, this), 0.5F);
-                }
-                if (ticks >= 20) {
-                    // Exact BossRush fall_testfor return spot: (6, -25, 162.0) = (cx - 11.0, fy, cz)
-                    p.teleportTo(c.x - 11.0, fy + 0.4, c.z);
-                    p.setDeltaMovement(Vec3.ZERO);
-                    p.clearFire();
-                    if (p instanceof Player player) player.displayClientMessage(Component.translatable("message.aether_reforged.slider_pit_return"), true);
-                    this.pitFallTimers.remove(p.getUUID());
-                }
-            } else {
+        if (!this.isBossFight()) {
+            for (ServerPlayer p : sl.players()) {
+                if (!p.isAlive() || p.isSpectator() || p.isCreative()) continue;
+                tickPitFallRescueEntity(p, c, fy);
+            }
+            return;
+        }
+        for (LivingEntity p : getCachedArenaVictims()) {
+            tickPitFallRescueEntity(p, c, fy);
+        }
+    }
+
+    private void tickPitFallRescueEntity(LivingEntity p, Vec3 c, double fy) {
+        if (Math.abs(p.getX() - c.x) <= 20.0 && Math.abs(p.getZ() - c.z) <= 20.0 && p.getY() < fy - 1.5) {
+            p.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 60, 0, false, false));
+            int ticks = this.pitFallTimers.getOrDefault(p.getUUID(), 0) + 1;
+            this.pitFallTimers.put(p.getUUID(), ticks);
+            if (this.isBossFight() && ticks >= 2 && ticks <= 19) {
+                p.hurt(new net.minecraft.world.damagesource.DamageSource(this.damageSources().magic().typeHolder(), this, this), 0.5F);
+            }
+            if (ticks >= 20) {
+                // Exact BossRush fall_testfor return spot: (6, -25, 162.0) = (cx - 11.0, fy, cz)
+                p.teleportTo(c.x - 11.0, fy + 0.4, c.z);
+                p.setDeltaMovement(Vec3.ZERO);
+                p.clearFire();
+                if (p instanceof Player player) player.displayClientMessage(Component.translatable("message.aether_reforged.slider_pit_return"), true);
                 this.pitFallTimers.remove(p.getUUID());
             }
+        } else if (!this.pitFallTimers.isEmpty()) {
+            this.pitFallTimers.remove(p.getUUID());
         }
     }
 
@@ -1463,7 +1508,8 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
     }
 
     private void dealSliderContactDamage(ServerLevel sl, float dmg) {
-        for (LivingEntity p : getArenaVictims()) {
+        for (LivingEntity p : getCachedArenaVictims()) {
+            if (!p.isAlive()) continue;
             double dx = Math.abs(p.getX() - this.getX());
             double dz = Math.abs(p.getZ() - this.getZ());
             double dy = Math.abs((p.getY() + 0.8) - (this.getY() + 1.0));
@@ -1476,6 +1522,27 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
                 }
             }
         }
+    }
+
+    private boolean hasActiveLittleSliders(ServerLevel sl) {
+        if (this.needMinionResync) {
+            this.needMinionResync = false;
+            this.activeMinionIds.clear();
+            for (LittleSliderEntity m : getActiveLittleSliders(sl)) {
+                this.activeMinionIds.add(m.getUUID());
+            }
+        }
+        if (this.activeMinionIds.isEmpty()) {
+            return false;
+        }
+        Iterator<UUID> it = this.activeMinionIds.iterator();
+        while (it.hasNext()) {
+            Entity e = sl.getEntity(it.next());
+            if (!(e instanceof LittleSliderEntity m) || !m.isAlive()) {
+                it.remove();
+            }
+        }
+        return !this.activeMinionIds.isEmpty();
     }
 
     private List<LittleSliderEntity> getActiveLittleSliders(ServerLevel sl) {
@@ -1491,12 +1558,25 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
         this.abilityTick = 0;
         this.earthshakerFloors.clear();
         this.earthshakerPylons.clear();
+        this.cutsceneMurals = List.of();
         for (SliderConstructEntity c : sl.getEntitiesOfClass(SliderConstructEntity.class, getArenaBounds().inflate(24.0),
                 e -> this.getUUID().equals(e.getBossUuid()))) {
             c.discard();
         }
-        for (LittleSliderEntity m : getActiveLittleSliders(sl)) {
-            m.discard();
+        if (!this.activeMinionIds.isEmpty() || this.needMinionResync) {
+            for (UUID id : this.activeMinionIds) {
+                Entity e = sl.getEntity(id);
+                if (e instanceof LittleSliderEntity m && m.isAlive()) {
+                    m.discard();
+                }
+            }
+            if (this.needMinionResync) {
+                for (LittleSliderEntity m : getActiveLittleSliders(sl)) {
+                    m.discard();
+                }
+                this.needMinionResync = false;
+            }
+            this.activeMinionIds.clear();
         }
     }
 
@@ -1590,14 +1670,24 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
         return fn != null ? fn.apply(state) : null;
     }
 
+    private static final java.util.function.Supplier<Music> CUSTOM_MUSIC_P1 =
+            com.google.common.base.Suppliers.memoize(() -> new Music(ModRegistries.MUSIC_SLIDER_PHASE1.getHolder().orElseThrow(), 0, 0, true));
+    private static final java.util.function.Supplier<Music> CUSTOM_MUSIC_P2 =
+            com.google.common.base.Suppliers.memoize(() -> new Music(ModRegistries.MUSIC_SLIDER_PHASE2.getHolder().orElseThrow(), 0, 0, true));
+    private static final java.util.function.Supplier<Music> VANILLA_MUSIC =
+            com.google.common.base.Suppliers.memoize(() -> new Music(AetherSoundEvents.MUSIC_BOSS_SLIDER.getHolder().orElseThrow(), 0, 0, true));
+
     @Override
     @Nullable
     public Music getBossMusic() {
-        return switch (this.getMusicState()) {
-            case MUSIC_PHASE1 -> new Music(ModRegistries.MUSIC_SLIDER_PHASE1.getHolder().orElseThrow(), 0, 0, true);
-            case MUSIC_PHASE2 -> new Music(ModRegistries.MUSIC_SLIDER_PHASE2.getHolder().orElseThrow(), 0, 0, true);
-            default -> null; // Returns null during Phase 2 transition / death -> AetherMusicManager smoothly fades out!
-        };
+        int ms = this.getMusicState();
+        if (ms == MUSIC_SILENT) {
+            return null;
+        }
+        if (AetherReforgedConfig.useVanillaBossMusic()) {
+            return VANILLA_MUSIC.get();
+        }
+        return ms == MUSIC_PHASE2 ? CUSTOM_MUSIC_P2.get() : CUSTOM_MUSIC_P1.get();
     }
 
     @Override
@@ -1652,5 +1742,6 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
             default -> MUSIC_SILENT;
         });
         this.pitsShattered = tag.getBoolean("SliderPitsShattered");
+        this.needMinionResync = (this.lifecycle == Lifecycle.COMBAT_P1 || this.lifecycle == Lifecycle.COMBAT_P2);
     }
 }

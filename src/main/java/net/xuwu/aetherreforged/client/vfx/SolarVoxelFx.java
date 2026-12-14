@@ -8,7 +8,7 @@ import org.joml.Matrix4f;
 public final class SolarVoxelFx {
     private SolarVoxelFx() {}
 
-    static void ray(VertexConsumer out, Matrix4f m, Vec3 start, Vec3 end, float radius,
+    public static void ray(VertexConsumer out, Matrix4f m, Vec3 start, Vec3 end, float radius,
                     float r, float g, float b, float alpha) {
         Vec3 d = end.subtract(start);
         float len = (float) d.length();

@@ -21,28 +21,56 @@ final class SolarAltarRenderer {
         boolean blue = kind == Kind.BARRIER_24;
         boolean warning = kind == Kind.WARNING_LINE;
         if (blue) {
-            pose.pushPose();
-            pose.scale(1, height, reach);
-            SliderModels.renderCentered(SunModels.BARRIER_24, pose, buffers, SliderModels.translucentAtlas(), LightTexture.FULL_BRIGHT);
-            pose.popPose();
+            float halfSpan = SolarAltar.BLUE_PANEL_HALF_SPAN;
+            for (float center : SolarAltar.BLUE_PANEL_CENTERS) {
+                pose.pushPose();
+                pose.translate(0.0F, 0.0F, center);
+                pose.scale(1.0F, height, halfSpan);
+                SliderModels.renderCentered(SunModels.BARRIER_24, pose, buffers, SliderModels.translucentAtlas(), LightTexture.FULL_BRIGHT);
+                pose.popPose();
+            }
+
+            VertexConsumer blueVc = buffers.getBuffer(RenderType.lightning());
+            Matrix4f m = pose.last().pose();
+            float radius = SolarAltar.BLUE_RADIUS;
+            float edge = Math.min(height * 0.12F, 0.055F + power * 0.095F);
+            float post = 0.09F;
+            for (float center : SolarAltar.BLUE_PANEL_CENTERS) {
+                float z0 = center - halfSpan;
+                float z1 = center + halfSpan;
+                drawBox(blueVc, m, -radius, 0.01F, z0, radius, 0.045F, z1, 0.18F, 0.80F, 1.0F, 0.24F * power);
+                for (int i = 0; i < 2; i++) {
+                    float y = i == 0 ? 0.0F : height - edge;
+                    drawBox(blueVc, m, -edge, y, z0, edge, y + edge, z1, 0.18F, 0.84F, 1.0F, 0.90F * power);
+                    float x = i == 0 ? -radius : radius;
+                    drawBox(blueVc, m, x - 0.04F, 0.0F, z0, x + 0.04F, edge * 0.55F, z1, 0.18F, 0.80F, 1.0F, 0.68F * power);
+                }
+                drawBox(blueVc, m, -post, 0.0F, z0 - post, post, height, z0 + post, 0.55F, 0.96F, 1.0F, 0.88F * power);
+                drawBox(blueVc, m, -post, 0.0F, z1 - post, post, height, z1 + post, 0.55F, 0.96F, 1.0F, 0.88F * power);
+
+                float phase = Mth.frac(time * 0.052F + Math.abs(center) * 0.17F);
+                float sy = phase * height * 0.74F;
+                drawBox(blueVc, m, -0.06F, sy, center - 0.12F, 0.06F, sy + height * 0.26F, center + 0.12F,
+                        0.45F, 0.94F, 1.0F, power * (0.38F + 0.24F * Mth.sin(phase * Mth.PI)));
+            }
+            return;
         }
+
         VertexConsumer vc = buffers.getBuffer(RenderType.lightning());
         Matrix4f m = pose.last().pose();
-        float r = blue ? 0.18F : 1.0F;
-        float g = blue ? 0.80F : warning ? 0.38F : 0.76F;
-        float b = blue ? 1.0F : 0.06F;
-        float strength = warning ? 0.43F : power;
-        float radius = blue ? SolarAltar.BLUE_RADIUS : SolarAltar.CROSS_RADIUS;
-        float edge = Math.min(height * 0.12F, 0.055F + strength * 0.095F);
 
-        // Translucent amber preview, then the ivory core and yellow glass outline of the first-phase rays.
-        if (!blue) {
-            drawBox(vc, m, -0.04F, 0, -reach, 0.04F, height, reach, r, g, b, 0.23F * strength);
-            if (!warning) {
-                float half = strength * 0.21F;
-                drawBox(vc, m, -half, height * 0.5F - half, -reach, half, height * 0.5F + half, reach,
-                        1, 0.96F, 0.64F, strength * 0.85F);
-            }
+        float r = 1.0F;
+        float g = warning ? 0.38F : 0.76F;
+        float b = 0.06F;
+        float strength = warning ? 0.43F : power;
+        float radius = SolarAltar.CROSS_RADIUS;
+        float edge = Math.min(height * 0.14F, 0.055F + strength * 0.095F);
+
+        drawBox(vc, m, -0.04F, 0, -reach, 0.04F, height, reach, r, g, b, 0.23F * strength);
+        if (!warning) {
+            float half = strength * 0.21F;
+            drawBox(vc, m, -half, height * 0.5F - half, -reach, half, height * 0.5F + half, reach,
+                    1, 0.96F, 0.64F, strength * 0.85F);
         }
         drawBox(vc, m, -radius, 0.01F, -reach, radius, 0.04F, reach, r, g, b, 0.21F * strength);
         for (int i = 0; i < 2; i++) {

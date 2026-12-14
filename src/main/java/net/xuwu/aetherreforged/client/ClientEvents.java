@@ -14,6 +14,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.level.LevelEvent;
+import net.xuwu.aetherreforged.client.compat.AetherTooltipHandler;
 import net.xuwu.aetherreforged.client.hud.ReforgedBossHud;
 import net.xuwu.aetherreforged.client.renderer.LegendarySunSpiritRenderer;
 import net.xuwu.aetherreforged.client.renderer.LittleSliderRenderer;
@@ -49,6 +50,8 @@ public final class ClientEvents {
 
     public static void init(IEventBus modBus) {
         modBus.addListener(ClientEvents::registerRenderers);
+        modBus.addListener(SolarPortalRenderer::registerShader);
+        modBus.addListener(ValkyrieVfxRenderer::registerBladeShader);
         modBus.addListener(SliderModels::registerAdditionalModels);
         modBus.addListener(SunModels::registerAdditionalModels);
         modBus.addListener(ClientEvents::registerReloadListeners);
@@ -68,6 +71,7 @@ public final class ClientEvents {
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, SolarPortalRenderer::onFramePost);
         MinecraftForge.EVENT_BUS.addListener(TelegraphRenderer::onCameraAngles);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, ReforgedBossHud::onRenderBossBar);
+        MinecraftForge.EVENT_BUS.addListener(AetherTooltipHandler::onItemTooltip);
         MinecraftForge.EVENT_BUS.addListener(ClientEvents::onLoggingOut);
     }
 
@@ -97,7 +101,7 @@ public final class ClientEvents {
         event.registerEntityRenderer(ModRegistries.SUN_SOLAR_FIREBALL.get(), ctx -> new SunCrystalRenderer<>(ctx, false));
         event.registerEntityRenderer(ModRegistries.SUN_METEOR.get(), ReforgedProjectileRenderers.SunMeteorRenderer::new);
         event.registerEntityRenderer(ModRegistries.FROST_SUNDIAL_CRYSTAL.get(),
-                ctx -> new ReforgedProjectileRenderers.GlowingOrbRenderer<>(ctx, 0.50F, 0.40F, 0.85F, 1.0F, 0.58F, 0.93F, 1.0F));
+                net.minecraft.client.renderer.entity.NoopRenderer::new);
     }
 
     private static void onEntityJoin(EntityJoinLevelEvent event) {

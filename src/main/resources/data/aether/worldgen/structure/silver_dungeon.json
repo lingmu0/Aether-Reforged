@@ -1,11 +1,11 @@
 {
   "type": "aether_reforged:silver_acropolis",
-  "aboveTerrain": 18,
+  "aboveTerrain": 34,
   "belowTerrain": 2,
   "biomes": "#aether:has_silver_dungeon",
-  "maxY": 128,
-  "minY": 35,
-  "rangeY": 70,
+  "maxY": 176,
+  "minY": 112,
+  "rangeY": 56,
   "spawn_overrides": {
     "aether_aerwhale": {
       "bounding_box": "full",

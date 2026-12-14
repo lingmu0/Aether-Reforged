@@ -5,11 +5,15 @@
   "package": "net.xuwu.aetherreforged.mixin.common",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "HitIndicatorShotMixin",
+    "HitIndicatorAttackMixin",
     "PlayerPickaxeMixin",
+    "SolarChunkMapMixin",
     "SunAltarBlockMixin",
     "SunAltarPacketMixin",
     "AetherCombatEquipmentMixin",
-    "AetherToolEfficiencyMixin"
+    "AetherToolEfficiencyMixin",
+    "LoreBookItemMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -1,0 +1,19 @@
+{
+  "name": "Bronze Labyrinth",
+  "icon": "aether:carved_stone",
+  "category": "aether_reforged:dungeons",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Remastered Underground Maze",
+      "text": "The remastered Bronze Dungeon hides beneath natural Aether island terrain with vegetation, trees, and mod-compatible ore generation, exposing only its entrance.$(br2)Inside stretches a multi-level labyrinth with stairwells, Little Slider patrols, treasure vaults, and a protected boss sanctum."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:bronze_dungeon_key",
+      "title": "Boss & Vault",
+      "text": "Reach the carved monolith hall to confront the $(l)Legendary Slider$(). Defeating it unlocks the eastern treasure vault with the $(l)Bronze Dungeon Key$() and $(l)Carved Core Shards$()."
+    }
+  ]
+}

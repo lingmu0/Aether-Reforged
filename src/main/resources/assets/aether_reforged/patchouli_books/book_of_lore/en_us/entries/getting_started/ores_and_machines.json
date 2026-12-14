@@ -1,0 +1,31 @@
+{
+  "name": "Core Ores & Machines",
+  "icon": "aether:altar",
+  "category": "aether_reforged:getting_started",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Three Essential Ores",
+      "text": "$(li)$(#E6B800)Ambrosium$(): Common glowing fuel for Ambrosium Torches and the $(l)Altar$().$(li)$(#994CFF)Zanite$(): Crafts armor, tools, and curios whose strength increases as durability wears down.$(li)$(#D955A6)Gravitite$(): Rare floating ore — enchant raw Gravitite Ore in an $(l)Altar$() to forge Gravitite gear."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:altar",
+      "title": "Altar",
+      "text": "Fueled by $(l)Ambrosium Shards$(). Enchants Gravitite Ore, turns Holystone into edible $(l)Healing Stones$(), repairs Aether tools/armor, and crafts Enchanted Darts and Berries."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:freezer",
+      "title": "Freezer",
+      "text": "Fueled by $(l)Icestone$() (or Ice accessories). Freezes water/lava buckets and chills Golden Rings and Pendants into $(l)Ice Rings$() and $(l)Ice Pendants$()."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:incubator",
+      "title": "Incubator",
+      "text": "Fueled by $(l)Ambrosium Torches$(). Hatches $(l)Moa Eggs$() (Blue, White, or Black) into tameable mounts capable of multiple mid-air jumps."
+    }
+  ]
+}

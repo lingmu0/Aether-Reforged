@@ -1,0 +1,19 @@
+{
+  "name": "Gold Citadel & Solar Sanctum",
+  "icon": "aether:hellfire_stone",
+  "category": "aether_reforged:dungeons",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Two-Stage Solar Trial",
+      "text": "Suspended high in a Golden Oak island, the Gold Dungeon's protected chamber houses the $(l)Sun Spirit Acolyte$().$(br2)Upon defeating the Acolyte, the northern vault reveals a deep volcanic shaft — the $(#FF6A00)Solar Abyss Rift$()."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:gold_dungeon_key",
+      "title": "Seamless Descent",
+      "text": "Leap down the chasm to seamlessly enter the dedicated $(l)Solar Sanctum$() caldera dimension and battle the true $(#FF6A00)Legendary Sun Spirit$(). After victory, claim the Gold Chest and right-click the southern Return Gate."
+    }
+  ]
+}

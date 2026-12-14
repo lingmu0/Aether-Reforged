@@ -1,0 +1,18 @@
+{
+  "name": "Portal & Sky Survival",
+  "icon": "minecraft:glowstone",
+  "category": "aether_reforged:getting_started",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Opening the Aether Portal",
+      "text": "Build a portal frame of $(l)Glowstone$() (at least 4×5, just like a Nether Portal) and right-click the inner base with a $(l)Water Bucket$() to ignite the $(#3898FF)Aether Portal$().$(br2)The Aether consists of floating islands suspended high in the sky. Falling off sends you plunging back into the Overworld — carry a $(l)Parachute$() or slow-fall curio."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Sky Realm Essentials",
+      "text": "$(li)Overworld tools have reduced efficiency on Aether blocks; craft $(l)Skyroot$() and $(l)Holystone$() tools early.$(li)$(l)Cold Aerclouds$() cushion falls, $(l)Blue Aerclouds$() launch you skyward, and $(l)Golden Aerclouds$() craft reusable Golden Parachutes.$(li)Ordinary torches cannot be placed here — craft $(l)Ambrosium Torches$() instead.$(li)Consume dungeon $(l)Life Shards$() to permanently gain up to +10 extra hearts."
+    }
+  ]
+}

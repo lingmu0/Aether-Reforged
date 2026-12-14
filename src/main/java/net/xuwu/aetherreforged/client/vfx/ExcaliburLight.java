@@ -106,6 +106,12 @@ final class ExcaliburLight {
         vc.vertex(m, nx, y, nz).color(1F, green, blue, alpha).endVertex();
     }
 
+    // Stable per-particle speed and handedness, independent of frame rate.
+    static float orbitSpeed(int index) {
+        float speed = .105F + .115F * Mth.frac(index * .381966F);
+        return (index & 1) == 0 ? speed : -speed;
+    }
+
     static void gather(VertexConsumer vc, Matrix4f local, Matrix4f blade, ExcaliburGeometry.Pillar pillar,
                        float age, float hiltHeight, float swing, Ignition light, float length) {
         // Keep a warm reflection over the actual metal as the same white center extends into the blade.
@@ -122,13 +128,13 @@ final class ExcaliburLight {
         for (int ring = 0; ring < 2; ring++) {
             float t = Mth.frac(age / 32 + ring * .5F);
             float radius = .56F + t * (3.2F + 2 * growth);
-            GuardSkillVfx.floorRing(vc, local, new net.minecraft.world.phys.Vec3(0, -hiltHeight + .12 + t * .58, 0),
+            GuardSkillVfx.floorRing(vc, new Matrix4f(local).rotateY(age * (ring == 0 ? .13F : -.19F)), new net.minecraft.world.phys.Vec3(0, -hiltHeight + .12 + t * .58, 0),
                     radius, (1-t) * (1-swing) * .78F * light.aura(), 0xFFDB66);
         }
         // The motes rise from below the hands, gathering faster towards the end of the charge.
         for (int i = 0; i < 76; i++) {
             float t = Mth.frac(age * (0.014F + 0.0001F * age) + i * 0.618034F);
-            float angle = i * 2.399963F + t * 1.8F;
+            float angle = i * 2.399963F + age * orbitSpeed(i) * (1 + .24F * growth);
             float radius = spread * (1 - t * t) * (0.55F + 0.45F * Mth.frac(i * 0.37F));
             float x = Mth.cos(angle) * radius;
             float z = Mth.sin(angle) * radius;
@@ -140,7 +146,7 @@ final class ExcaliburLight {
         // Offset bars race up the facets. The outer light narrows as the blade swings forward.
         for (int i = 0; i < 52; i++) {
             float t = Mth.frac(i * 0.618034F + age * (0.022F + (i % 4) * 0.004F));
-            float angle = (i % 16) * Mth.TWO_PI / 16;
+            float angle = (i % 16) * Mth.TWO_PI / 16 + age * orbitSpeed(i + 77);
             float y = t * length;
             float radius = light.width(pillar, t, length, swing) * (.68F + .46F * Mth.frac(i * .74F));
             float x = Mth.cos(angle) * radius;

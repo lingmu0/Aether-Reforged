@@ -1,10 +1,12 @@
 package net.xuwu.aetherreforged.combat;
 
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.xuwu.aetherreforged.core.AetherReforgedConfig;
 import net.xuwu.aetherreforged.core.ModRegistries;
 import net.xuwu.aetherreforged.entity.slider.RemasteredSliderEntity;
@@ -48,5 +50,33 @@ public final class BossCombatEvents {
         int stacks = Math.min(AetherReforgedConfig.QUEEN_MAX_STACKS.get(), old == null ? 1 : old.getAmplifier() + 2);
         queen.addEffect(new MobEffectInstance(grace, AetherReforgedConfig.QUEEN_BUFF_TICKS.get(), stacks - 1, false, false, true));
         queen.heal(queen.getMaxHealth() * stacks * AetherReforgedConfig.QUEEN_HEAL_PER_STACK.get().floatValue());
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            LegendarySunSpiritEntity.restoreUpdraftFlightIfTagged(player, false);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            LegendarySunSpiritEntity.restoreUpdraftFlightIfTagged(player, false);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            LegendarySunSpiritEntity.restoreUpdraftFlightIfTagged(player, false);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            LegendarySunSpiritEntity.restoreUpdraftFlightIfTagged(player, false);
+        }
     }
 }

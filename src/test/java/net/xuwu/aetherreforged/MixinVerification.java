@@ -31,8 +31,13 @@ final class MixinVerification {
         List<?> targets = (List<?>) value(declaration, "value");
         if (targets == null) targets = ((List<?>) value(declaration, "targets")).stream()
                 .map(n -> Type.getObjectType(n.toString().replace('.', '/'))).toList();
+        boolean optional = annotation(mixin.invisibleAnnotations, "Pseudo") != null
+                || annotation(mixin.visibleAnnotations, "Pseudo") != null;
         for (Object type : targets) {
-            ClassNode target = readClass(((Type) type).getInternalName());
+            String targetName = ((Type) type).getInternalName();
+            // Check optional targets whenever their dependency is on the test classpath.
+            if (optional && MixinVerification.class.getResource("/" + targetName + ".class") == null) continue;
+            ClassNode target = readClass(targetName);
             if (target.name.startsWith("net/minecraft/client/") && !side.equals("client")) {
                 throw new AssertionError("Client mixin registered on server: " + target.name);
             }

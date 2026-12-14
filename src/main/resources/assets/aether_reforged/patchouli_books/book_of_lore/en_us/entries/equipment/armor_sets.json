@@ -1,0 +1,43 @@
+{
+  "name": "Armor Sets & Bonuses",
+  "icon": "aether:phoenix_chestplate",
+  "category": "aether_reforged:equipment",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Full 5-Piece Set Bonuses",
+      "text": "Most Aether armor set bonuses require wearing $(l)all four armor pieces PLUS the matching Gloves in your Curios Hands slot$() (5 pieces total)!$(br2)Hover over any Aether armor piece or glove in your inventory to view its detailed tooltip."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:gravitite_chestplate",
+      "title": "Gravitite Set (with Gloves)",
+      "text": "Grants $(l)high-boosted jumps and complete fall damage immunity$() (hold Sneak to jump normally)."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:valkyrie_chestplate",
+      "title": "Valkyrie Set (with Gloves)",
+      "text": "Silver Dungeon loot. Hold $(l)Jump mid-air for temporary upward flight$(); touch ground to recharge the flight meter."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:neptune_chestplate",
+      "title": "Neptune Set (with Gloves)",
+      "text": "Bronze Dungeon loot. Greatly boosts underwater movement and swimming speed."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:phoenix_chestplate",
+      "title": "Phoenix & Obsidian Sets",
+      "text": "Gold Dungeon loot. Grants $(l)complete fire & lava immunity$() and fast swimming in lava.$(br2)Submerging in water drains durability and quenches Phoenix pieces into high-toughness, knockback-resistant $(l)Obsidian Armor$() while preserving enchantments."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether:sentry_boots",
+      "title": "Zanite Armor & Sentry Boots",
+      "text": "$(l)Zanite Armor$(): Each piece increases its armor defense as durability drops.$(br2)$(l)Sentry Boots$() (Bronze Dungeon loot): Negates all fall damage on its own."
+    }
+  ]
+}

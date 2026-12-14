@@ -44,6 +44,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.xuwu.aetherreforged.combat.CombatGeometry;
 import net.xuwu.aetherreforged.combat.RemasteredBossEntity;
+import net.xuwu.aetherreforged.core.AetherReforgedConfig;
 import net.xuwu.aetherreforged.core.ModRegistries;
 import net.xuwu.aetherreforged.network.ModNetworking;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumManager;
@@ -72,6 +73,8 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     public static final int MUSIC_SILENT = 0;
     public static final int MUSIC_PHASE1 = 1;
     public static final int MUSIC_PHASE2 = 2;
+    public static final String TAG_UPDRAFT_FLIGHT = "aether_reforged_updraft_flight";
+    public static final String TAG_PREV_MAYFLY = "aether_reforged_prev_mayfly";
 
     private static final float SHIELD_MAX = 3000.0F;
     public static final float APERTURE_Y = 1.8F;
@@ -166,7 +169,16 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     // Specific active-ability state
     private boolean altarActive;
     private boolean altarBarriersPlaced;
+    private boolean pendingClearAltarBarriers;
     private boolean ultimateInvuln;
+    private float altarTargetYaw;
+    private float tabletOrbitAngle;
+    private int tabletCycleTick;
+    private float tabletSpinSpeed;
+    private boolean tabletFireThisTick;
+    private long lastShieldChipTick = Long.MIN_VALUE;
+    private double phaseOneMaxHealth = -1.0;
+    private final List<Vec3> recentConeSpots = new ArrayList<>();
     private double ab16Yaw;
     private double ab19OriginYaw;
     private Vec3 ab19StartPos = Vec3.ZERO;
@@ -174,6 +186,8 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     private final Map<UUID, Boolean> grantedUpdraftFlight = new HashMap<>();
 
     private int lastRayTick = -2;
+    private long cachedVictimsTick = Long.MIN_VALUE;
+    private List<LivingEntity> cachedVictims = List.of();
 
     // Client interpolation
     private final SolarArmillary armillary = new SolarArmillary();
@@ -185,6 +199,23 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         super(type, level, BossEvent.BossBarColor.YELLOW);
         this.setNoGravity(true);
         this.noPhysics = true;
+        this.setSecondaryMax(SHIELD_MAX);
+        this.setSecondaryValue(SHIELD_MAX);
+    }
+
+    @Override
+    public void applyConfigHealthScaling(int playerCount) {
+        super.applyConfigHealthScaling(playerCount);
+        AttributeInstance attr = this.getAttribute(Attributes.MAX_HEALTH);
+        if (attr != null) {
+            this.phaseOneMaxHealth = attr.getBaseValue();
+            if (this.lifecycle == Lifecycle.ACTIVE_PHASE2) {
+                double p2Max = this.phaseOneMaxHealth * 1.25;
+                float ratio = this.getMaxHealth() > 0 ? this.getHealth() / this.getMaxHealth() : 1.0F;
+                attr.setBaseValue(p2Max);
+                this.setHealth((float) Math.max(1.0, p2Max * ratio));
+            }
+        }
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -233,6 +264,11 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     void markActiveRay() {
         lastRayTick = tickCount;
     }
+
+    float getAltarTargetYaw() { return this.altarTargetYaw; }
+    void setAltarTargetYaw(float yaw) { this.altarTargetYaw = yaw; }
+    float getTabletOrbitAngle() { return this.tabletOrbitAngle; }
+    boolean isTabletFireTick() { return this.tabletFireThisTick; }
 
     private void syncSolarVisuals() {
         boolean phaseTwo = lifecycle == Lifecycle.ACTIVE_PHASE2;
@@ -362,6 +398,8 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         this.setBossName(Component.translatable("entity.aether_reforged.legendary_sun_spirit.phase1"));
         this.bossEvent.setColor(BossEvent.BossBarColor.YELLOW);
         this.solarShield = SHIELD_MAX;
+        this.setSecondaryMax(SHIELD_MAX);
+        this.setSecondaryValue(SHIELD_MAX);
         this.setFrozenVulnerable(false);
         this.startBossEncounter(trigger);
         if (this.level() instanceof ServerLevel sl) {
@@ -426,6 +464,12 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         if (this.solarShield > 0.0F && !this.isFrozenVulnerable()) {
             boolean isFrost = source.is(DamageTypeTags.IS_FREEZING)
                     || source.getDirectEntity() instanceof Snowball;
+            long now = this.level().getGameTime();
+            int shieldCooldown = isFrost ? 5 : 10;
+            if (now - this.lastShieldChipTick < shieldCooldown) {
+                return false;
+            }
+            this.lastShieldChipTick = now;
             float shieldDmg = isFrost
                     ? Math.max(180.0F, Math.min(400.0F, amount * 24.0F))
                     : Math.max(25.0F, Math.min(130.0F, amount * 9.0F));
@@ -497,9 +541,30 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     protected boolean usesCustomBossHud() { return true; }
 
     @Override
+    public void aiStep() {
+        if (!this.level().isClientSide() && this.lifecycle == Lifecycle.DORMANT && this.isAlive()) {
+            return;
+        }
+        super.aiStep();
+    }
+
+    @Override
     protected void serverBossTick() {
         if (!(this.level() instanceof ServerLevel sl)) return;
         ensureOrigin();
+        if (this.pendingClearAltarBarriers) {
+            this.pendingClearAltarBarriers = false;
+            this.altarBarriersPlaced = true;
+            clearAltarBarriers();
+        }
+        if (this.getSecondaryMax() < SHIELD_MAX) {
+            this.setSecondaryMax(SHIELD_MAX);
+            this.setSecondaryValue(this.solarShield);
+        }
+        if (this.phaseOneMaxHealth <= 0.0) {
+            double base = this.getAttributeBaseValue(Attributes.MAX_HEALTH);
+            this.phaseOneMaxHealth = (this.lifecycle == Lifecycle.ACTIVE_PHASE2) ? base / 1.25 : base;
+        }
 
         switch (this.lifecycle) {
             case DORMANT -> tickDormant(sl);
@@ -520,13 +585,7 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         this.bossEvent.setVisible(fightVisible);
         if (fightVisible) {
             this.bossEvent.setProgress(Mth.clamp(this.getHealth() / Math.max(1.0F, this.getMaxHealth()), 0.0F, 1.0F));
-            Component base = this.getBossName();
-            if (this.isFrozenVulnerable()) {
-                this.bossEvent.setName(base.copy().append(Component.literal(" - "))
-                        .append(Component.translatable("hud.aether_reforged.staggered")));
-            } else {
-                this.bossEvent.setName(base);
-            }
+            this.bossEvent.setName(this.getBossName());
         }
 
         if (fightVisible) {
@@ -536,17 +595,26 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     }
 
     private void tickDormant(ServerLevel sl) {
-        this.setPos(arenaOriginX + 0.5, arenaY(58.0), arenaOriginZ + 0.5);
-        this.setDeltaMovement(Vec3.ZERO);
+        double homeX = arenaOriginX + 0.5;
+        double homeY = arenaY(58.0);
+        double homeZ = arenaOriginZ + 0.5;
+        if (this.position().distanceToSqr(homeX, homeY, homeZ) > 1.0E-4) {
+            this.setPos(homeX, homeY, homeZ);
+        }
+        if (this.getDeltaMovement().lengthSqr() > 0.0) {
+            this.setDeltaMovement(Vec3.ZERO);
+        }
         this.setMusicState(MUSIC_SILENT);
         if (hasAssignedOpponent() && combatBounds().intersects(getTarget().getBoundingBox())) {
             awakenBoss(null);
             return;
         }
-        Player near = sl.getNearestPlayer(arenaOriginX + 0.5, arenaY(58.0), arenaOriginZ + 0.5, 6.5,
-                e -> e instanceof Player p && p.isAlive() && !p.isCreative() && !p.isSpectator());
-        if (near != null) {
-            awakenBoss(near);
+        if (this.tickCount % 5 == 0) {
+            Player near = sl.getNearestPlayer(homeX, homeY, homeZ, 6.5,
+                    e -> e instanceof Player p && p.isAlive() && !p.isCreative() && !p.isSpectator());
+            if (near != null) {
+                awakenBoss(near);
+            }
         }
     }
 
@@ -568,6 +636,11 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     }
 
     private void tickPhaseTransition(ServerLevel sl) {
+        List<ServerPlayer> players = getNearbyArenaPlayers(sl);
+        if (players.isEmpty() && BossTargets.acquire(this, combatBounds()) == null) {
+            resetEncounterToDormant();
+            return;
+        }
         this.transitionTick++;
 
         // Smooth glide to center sky (originX, 74, originZ) during ticks 1..85
@@ -597,7 +670,6 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
             sl.playSound(null, getX(), getY(), getZ(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 2.5F, 0.85F);
         }
 
-        List<ServerPlayer> players = getNearbyArenaPlayers(sl);
         if (transitionTick >= 100 && transitionTick < 370) {
             boolean anySneaking = false;
             for (ServerPlayer p : players) {
@@ -623,13 +695,17 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
             this.bossEvent.setColor(BossEvent.BossBarColor.RED);
             AttributeInstance maxHpAttr = this.getAttribute(Attributes.MAX_HEALTH);
             if (maxHpAttr != null) {
-                double p2Max = maxHpAttr.getBaseValue() * 1.25;
+                if (this.phaseOneMaxHealth <= 0.0) {
+                    this.phaseOneMaxHealth = maxHpAttr.getBaseValue();
+                }
+                double p2Max = this.phaseOneMaxHealth * 1.25;
                 maxHpAttr.setBaseValue(p2Max);
                 this.setHealth((float) p2Max);
             } else {
                 this.setHealth(this.getMaxHealth());
             }
             this.solarShield = SHIELD_MAX;
+            this.setSecondaryMax(SHIELD_MAX);
             this.setSecondaryValue(SHIELD_MAX);
             this.setMusicState(MUSIC_PHASE2);
             sl.playSound(null, getX(), getY(), getZ(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 2.0F, 0.9F);
@@ -646,19 +722,57 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         }
     }
 
+    @Override
+    public void reset() {
+        super.reset();
+        resetEncounterToDormant();
+    }
+
+    private void resetEncounterToDormant() {
+        resetActiveConstructs();
+        this.lifecycle = Lifecycle.DORMANT;
+        this.setBossFight(false);
+        this.setPhase(1);
+        this.setBossName(Component.translatable("entity.aether_reforged.legendary_sun_spirit.phase1"));
+        this.bossEvent.setColor(BossEvent.BossBarColor.YELLOW);
+        this.setMusicState(MUSIC_SILENT);
+        this.setFrozenVulnerable(false);
+        this.setHiddenVisual(false);
+        this.frozenTimer = 0;
+        this.introTick = 0;
+        this.transitionTick = 0;
+        this.currentCard = 0;
+        this.cardTick = 0;
+        this.cardDuration = 0;
+        this.cardRestTicks = 0;
+        this.abilityDeck.clear();
+        this.pendingUltimate = false;
+        this.recentConeSpots.clear();
+        this.tabletOrbitAngle = 0.0F;
+        this.tabletCycleTick = 0;
+        this.tabletSpinSpeed = 0.0F;
+        this.tabletFireThisTick = false;
+        this.altarTargetYaw = 0.0F;
+        this.ab29OutOfBoundsAccum = 0;
+        this.setVisualPitch(0.0F);
+        this.solarShield = SHIELD_MAX;
+        this.setSecondaryMax(SHIELD_MAX);
+        this.setSecondaryValue(SHIELD_MAX);
+        if (this.phaseOneMaxHealth > 0.0) {
+            AttributeInstance maxHpAttr = this.getAttribute(Attributes.MAX_HEALTH);
+            if (maxHpAttr != null) {
+                maxHpAttr.setBaseValue(this.phaseOneMaxHealth);
+            }
+        }
+        this.setHealth(this.getMaxHealth());
+        this.setTarget(null);
+    }
+
     private void tickActiveCombat(ServerLevel sl) {
         List<ServerPlayer> players = getNearbyArenaPlayers(sl);
         LivingEntity primary = BossTargets.acquire(this, combatBounds());
         if (primary == null) {
-            // Reset cleanly if everyone left the arena
-            resetActiveConstructs();
-            this.lifecycle = Lifecycle.DORMANT;
-            this.setBossFight(false);
-            this.setMusicState(MUSIC_SILENT);
-            this.setFrozenVulnerable(false);
-            this.setHiddenVisual(false);
-            this.solarShield = SHIELD_MAX;
-            this.setHealth(this.getMaxHealth());
+            resetEncounterToDormant();
             return;
         }
 
@@ -679,7 +793,7 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
             this.setPos(getX(), targetY, getZ());
             if (frozenTimer <= 10) {
                 setVisualPitch(Mth.clamp(getVisualPitch() - 9.0F, -90.0F, 90.0F));
-            } else if (frozenTimer <= 215) {
+            } else if (frozenTimer <= 210) {
                 setVisualYaw(getVisualYaw() + 3.0F);
             } else {
                 setVisualPitch(Mth.approach(getVisualPitch(), 0.0F, 9.0F));
@@ -738,17 +852,18 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
             refillDeck(this.lifecycle == Lifecycle.ACTIVE_PHASE2 ? 2 : 1);
         }
         int card = this.abilityDeck.remove(0);
+        boolean p2 = (lifecycle == Lifecycle.ACTIVE_PHASE2);
         int dur = switch (card) {
-            case 16, 17 -> (lifecycle == Lifecycle.ACTIVE_PHASE2 && card == 17) ? 310 : 190;
-            case 18 -> 125;
-            case 19 -> (lifecycle == Lifecycle.ACTIVE_PHASE2) ? 450 : 125;
+            case 16, 17 -> (p2 && card == 17) ? 310 : 190;
+            case 18 -> 145;
+            case 19 -> p2 ? 580 : 145;
             case 20 -> 335;
             case 21 -> 275;
-            case 22 -> (lifecycle == Lifecycle.ACTIVE_PHASE2) ? 310 : 275;
-            case 23 -> (lifecycle == Lifecycle.ACTIVE_PHASE2) ? 310 : 215;
+            case 22 -> p2 ? 380 : 275;
+            case 23 -> p2 ? 315 : 240;
             case 24 -> 445;
             case 25 -> 435;
-            case 26 -> 465;
+            case 26 -> 480;
             case 27 -> 440;
             case 28 -> SolarAltar.CARD_END;
             default -> 200;
@@ -760,6 +875,12 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         this.currentCard = card;
         this.cardTick = 0;
         this.cardDuration = duration;
+        this.recentConeSpots.clear();
+        this.altarTargetYaw = 0.0F;
+        this.tabletOrbitAngle = 0.0F;
+        this.tabletCycleTick = 0;
+        this.tabletSpinSpeed = 0.0F;
+        this.tabletFireThisTick = false;
     }
 
     private void finishCurrentCard() {
@@ -804,9 +925,11 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
             case 23 -> {
                 if (p2) {
                     runAbility25StoneCones(sl);
-                    runAbility18PredictiveRay(sl, target);
+                    if (cardTick >= 40) {
+                        runAbility18PredictiveRay(sl, target, cardTick - 35);
+                    }
                 } else {
-                    runAbility18PredictiveRay(sl, target);
+                    runAbility18PredictiveRay(sl, target, cardTick);
                 }
             }
             case 24 -> runAbility19ShadowRays(sl, target);
@@ -818,7 +941,7 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
             }
             case 26 -> {
                 // Sun Altar + Cross Rays (21) + 4 Rising Stone Pillars & Blue Rays (23)
-                runAltarLifecycle(sl, 460, false);
+                runAltarLifecycle(sl, 475, false);
                 runAbility21AltarRays(sl, 70, 380);
                 runAbility23StonePillars(sl);
             }
@@ -940,6 +1063,15 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
                     x += step.x;
                     z += step.z;
                 }
+                double cx = arenaOriginX + 0.5;
+                double cz = arenaOriginZ + 0.5;
+                double rdx = x - cx;
+                double rdz = z - cz;
+                double rDist = Math.hypot(rdx, rdz);
+                if (rDist > 20.5) {
+                    x = cx + (rdx / rDist) * 20.5;
+                    z = cz + (rdz / rDist) * 20.5;
+                }
                 sendFx(sl, ParticleTypes.FLAME, x, y + 1.2, z, 6, 0.35, 0.35, 0.35, 0.16);
                 // Rapid radial fireballs!
                 if (cardTick >= 65 && sl.random.nextBoolean()) {
@@ -998,13 +1130,13 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     }
 
     // --- Ability 18: 6 Predictive Snipe Fire Rays ---
-    private void runAbility18PredictiveRay(ServerLevel sl, LivingEntity target) {
-        if (cardTick % 3 == 0) {
+    private void runAbility18PredictiveRay(ServerLevel sl, LivingEntity target, int rayTick) {
+        if (rayTick % 3 == 0) {
             sendFx(sl, DUST_YELLOW, getX(), getY() + 1.0, getZ(), 4, 0.3, 0.3, 0.3, 0.0);
         }
-        // Drift erratically while firing 6 predictive laser beams
-        if (cardTick >= 20 && cardTick <= 200) {
-            if ((cardTick - 20) % 30 == 0) {
+        // Drift erratically while firing exact 6 predictive laser beams (ticks 20, 50, 80, 110, 140, 170)
+        if (rayTick >= 20 && rayTick <= 205) {
+            if (rayTick <= 170 && (rayTick - 20) % 30 == 0) {
                 ab16Yaw = Math.toDegrees(Math.atan2(-(target.getX() - getX()), target.getZ() - getZ()))
                         + (sl.random.nextInt(161) - 80);
                 SunConstructEntity ray = SunConstructEntity.spawn(sl, this, SunConstructEntity.Kind.FIRE_RAY,
@@ -1078,8 +1210,14 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         if (cardTick == SolarAltar.ALTAR_SPAWN + SolarAltar.TRAVEL) {
             placeAltarBarriers(sl);
         }
-        if (cardTick == (spinningBarrier ? SolarAltar.RETRACT : life - 5)) {
+        int clearTick = spinningBarrier
+                ? SolarAltar.RETRACT
+                : Math.max(SolarAltar.ALTAR_SPAWN + SolarAltar.TRAVEL + 1, SolarAltar.ALTAR_SPAWN + life - SolarAltar.TRAVEL);
+        if (cardTick == clearTick) {
             clearAltarBarriers();
+        }
+        if (altarBarriersPlaced) {
+            evictStuckEntitiesFromAltar(sl);
         }
         if (altarActive) {
             glideTo(arenaOriginX + 0.5, arenaY(68.0), arenaOriginZ + 0.5, 0.12);
@@ -1102,6 +1240,27 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
                 }
             }
         }
+        evictStuckEntitiesFromAltar(sl);
+    }
+
+    private void evictStuckEntitiesFromAltar(ServerLevel sl) {
+        AABB barrierZone = new AABB(
+                arenaOriginX - 2.5, arenaY(56.5), arenaOriginZ - 2.5,
+                arenaOriginX + 3.5, arenaY(63.5), arenaOriginZ + 3.5);
+        for (LivingEntity entity : sl.getEntitiesOfClass(LivingEntity.class, barrierZone,
+                e -> e != this && e.isAlive() && !e.isSpectator())) {
+            BlockPos feet = entity.blockPosition();
+            if (sl.getBlockState(feet).is(Blocks.BARRIER) || sl.getBlockState(feet.above()).is(Blocks.BARRIER)) {
+                double safeX = arenaOriginX + 0.5;
+                double safeY = arenaY(57.05);
+                double safeZ = arenaOriginZ + 16.5;
+                if (entity instanceof ServerPlayer sp) {
+                    sp.teleportTo(sl, safeX, safeY, safeZ, 180.0F, 0.0F);
+                } else {
+                    entity.teleportTo(safeX, safeY, safeZ);
+                }
+            }
+        }
     }
 
     private void clearAltarBarriers() {
@@ -1121,14 +1280,28 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
 
     // --- Ability 20: 4 Orbiting Sun Stone Tablets Firing Energy Balls ---
     private void runAbility20Tablets(ServerLevel sl) {
+        this.tabletFireThisTick = false;
         if (cardTick == 10) {
+            this.tabletOrbitAngle = 0.0F;
+            this.tabletCycleTick = 0;
+            this.tabletSpinSpeed = 0.0F;
             for (int i = 0; i < 4; i++) {
                 float deg = i * 90.0F;
                 double rad = Math.toRadians(deg);
                 SunConstructEntity tab = SunConstructEntity.spawn(sl, this, SunConstructEntity.Kind.SUN_TABLET,
                         arenaOriginX + 0.5 + Math.cos(rad) * 26.0, arenaY(47.0), arenaOriginZ + 0.5 + Math.sin(rad) * 26.0,
                         2.0F, 2.0F, 2.0F, 0.0F, 0.0F, 415);
-                tab.withAnchor(arenaOriginX + 0.5, arenaY(57.0), arenaOriginZ + 0.5).withOrbit(deg, 26.0F);
+                tab.withVariant(i).withAnchor(arenaOriginX + 0.5, arenaY(57.0), arenaOriginZ + 0.5).withOrbit(deg, 26.0F);
+            }
+        } else if (cardTick >= 70 && cardTick < 405) {
+            this.tabletCycleTick = (this.tabletCycleTick % 25) + 1;
+            if (this.tabletCycleTick == 1) {
+                this.tabletSpinSpeed = sl.random.nextInt(15) - 7;
+            } else if (this.tabletCycleTick <= 15) {
+                this.tabletOrbitAngle += this.tabletSpinSpeed * 0.45F;
+            }
+            if (cardTick >= 110 && (this.tabletCycleTick == 20 || this.tabletCycleTick == 24)) {
+                this.tabletFireThisTick = true;
             }
         }
     }
@@ -1146,7 +1319,7 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
 
     // --- Ability 22: 4 Altar Fireballs Spawning Persistent Hazard Circles ---
     private void runAbility22AltarFireballs(ServerLevel sl) {
-        if (cardTick == 60) {
+        if (cardTick == 250) {
             for (int i = 0; i < 4; i++) {
                 SunConstructEntity.spawn(sl, this, SunConstructEntity.Kind.ALTAR_FIREBALL,
                         arenaOriginX + 0.5, arenaY(58.7), arenaOriginZ + 0.5,
@@ -1189,9 +1362,26 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
 
     // --- Ability 25: Falling Colossal Dripstone Cones ---
     private void runAbility25StoneCones(ServerLevel sl) {
-        if (cardTick >= 10 && cardTick <= 280 && (cardTick - 10) % 75 == 0) {
+        if (cardTick >= 15 && cardTick <= 260 && (cardTick - 15) % 80 == 0) {
             double cx = arenaOriginX + (sl.random.nextDouble() * 26.0 - 13.0);
             double cz = arenaOriginZ + (sl.random.nextDouble() * 26.0 - 13.0);
+            for (int tries = 0; tries < 25; tries++) {
+                double candX = arenaOriginX + (sl.random.nextDouble() * 26.0 - 13.0);
+                double candZ = arenaOriginZ + (sl.random.nextDouble() * 26.0 - 13.0);
+                boolean tooClose = false;
+                for (Vec3 prev : recentConeSpots) {
+                    if (Math.hypot(candX - prev.x, candZ - prev.z) < 8.0) {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (!tooClose) {
+                    cx = candX;
+                    cz = candZ;
+                    break;
+                }
+            }
+            recentConeSpots.add(new Vec3(cx, arenaY(57.05), cz));
             SunConstructEntity.spawn(sl, this, SunConstructEntity.Kind.MAGICAL_CIRCLE_25,
                     cx, arenaY(57.05), cz, 0.0F, 8.0F, 0.0F, 0.0F, 0.0F, 72);
         }
@@ -1202,20 +1392,22 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         if (cardTick == 71 || cardTick == 91 || cardTick == 111) focusIn(10);
         if (cardTick <= 35) {
             glideTo(arenaOriginX + 0.5, arenaY(HOVER_Y), arenaOriginZ + 0.5, 0.14);
-        } else if (cardTick <= 80) {
+        } else if (cardTick <= 89) {
             setVisualPitch(Mth.approach(getVisualPitch(), -90.0F, 3.0F));
         } else if (cardTick <= 120) {
             setVisualYaw(getVisualYaw() + 6.0F);
             sendFx(sl, ParticleTypes.FLAME, getX(), getY() + 1.5, getZ(), 8, 0.2, 0.2, 0.2, 0.25);
-            // 2 fireballs per tick spraying upward into a sky dome!
             for (int k = 0; k < 2; k++) {
                 float yaw = sl.random.nextFloat() * 360.0F - 180.0F;
                 boolean steep = sl.random.nextInt(3) == 0;
                 float pitch = steep ? -(60.0F + sl.random.nextFloat() * 30.0F) : -(45.0F + sl.random.nextFloat() * 15.0F);
-                int var = sl.random.nextInt(5) == 0 ? 1 : 0; // 20% home at player, 80% rain vertically!
+                int var = sl.random.nextInt(5) == 0 ? 1 : 0;
                 SunConstructEntity fb = SunConstructEntity.spawn(sl, this, SunConstructEntity.Kind.FIREBALL,
                         getX(), getY() + 1.5, getZ(), 1.0F, 1.0F, 1.0F, yaw, pitch, 240);
                 fb.withSubMode(2).withVariant(var).withSpeed(steep ? 0.42F : 0.65F);
+                if (var == 0) {
+                    fb.withFireCooldown(Math.max(41, 185 - cardTick));
+                }
             }
             if (cardTick == 100) {
                 float yaw = sl.random.nextFloat() * 360.0F - 180.0F;
@@ -1261,14 +1453,14 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
                 bolt.setVisualOnly(true);
                 sl.addFreshEntity(bolt);
             }
-            for (LivingEntity p : sl.getEntitiesOfClass(LivingEntity.class, combatBounds(), e -> BossTargets.canHit(this, e))) {
-                p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 420, 0, false, false));
+            for (ServerPlayer p : getNearbyArenaPlayers(sl)) {
+                p.removeEffect(MobEffects.NIGHT_VISION);
             }
         }
-        if (cardTick >= 20 && cardTick <= 390 && (cardTick - 20) % 12 == 0) {
+        if (cardTick >= 20 && cardTick <= 500 && (cardTick - 20) % 12 == 0) {
             double ang = sl.random.nextDouble() * Math.PI * 2.0;
-            double gx = arenaOriginX + 0.5 + Math.cos(ang) * 26.0;
-            double gz = arenaOriginZ + 0.5 + Math.sin(ang) * 26.0;
+            double gx = arenaOriginX + 0.5 + Math.cos(ang) * 26.5;
+            double gz = arenaOriginZ + 0.5 + Math.sin(ang) * 26.5;
             SunConstructEntity.spawn(sl, this, SunConstructEntity.Kind.FIREGHOST,
                     gx, arenaY(50.0), gz, 1.5F, 1.5F, 1.5F, 0.0F, 0.0F, 220);
         }
@@ -1293,7 +1485,7 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
 
         if (cardTick == 80) {
             SunConstructEntity.spawn(sl, this, SunConstructEntity.Kind.MAGICAL_CIRCLE_29,
-                    arenaOriginX + 0.5, arenaY(96.0), arenaOriginZ - 49.0, 1.0F, 1.0F, 1.0F, 90.0F, 90.0F, 722);
+                    arenaOriginX + 0.5, arenaY(96.0), arenaOriginZ - 49.0, 1.0F, 1.0F, 1.0F, 0.0F, 0.0F, 722);
         }
         if (cardTick == 90) {
             // Rising Lava Lake + Grant smooth temporary Solar Updraft Flight to all arena players!
@@ -1312,7 +1504,8 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
                     grantUpdraftFlight(p);
                 }
             }
-            for (LivingEntity p : sl.getEntitiesOfClass(LivingEntity.class, combatBounds(), e -> BossTargets.engaged(this, e))) {
+            for (LivingEntity p : getCachedArenaVictims(sl)) {
+                if (!BossTargets.engaged(this, p)) continue;
                 double dist = Math.hypot(p.getX() - (arenaOriginX + 0.5), p.getZ() - (arenaOriginZ + 0.5));
                 if (dist > 25.0 || p.getY() > arenaY(115.0)) {
                     ab29OutOfBoundsAccum++;
@@ -1320,7 +1513,7 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
                         ab29OutOfBoundsAccum = 0;
                         SunConstructEntity.spawn(sl, this, SunConstructEntity.Kind.ALTAR_FIREBALL,
                                 arenaOriginX + (sl.random.nextInt(31) - 15), arenaY(86.0) + sl.random.nextInt(14), arenaOriginZ - 65.0,
-                                2.0F, 2.0F, 2.0F, 0.0F, 0.0F, 200).withSubMode(1);
+                                2.0F, 2.0F, 2.0F, 0.0F, 0.0F, 200).withSubMode(1).withLockedVictim(p.getUUID());
                     }
                 }
             }
@@ -1333,11 +1526,13 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
                 double cx = Mth.clamp(target.getX(), arenaOriginX - 18.0, arenaOriginX + 18.0);
                 double cy = Mth.clamp(target.getY(), arenaY(69.0), arenaY(105.0));
                 double[][] corners = {{-10, -10}, {-10, 10}, {10, 10}, {10, -10}};
+                int[] startPhases = {60, 40, 20, 0};
+                int collapseShift = sl.random.nextInt(80);
                 for (int i = 0; i < 4; i++) {
                     SunConstructEntity ray = SunConstructEntity.spawn(sl, this, SunConstructEntity.Kind.LAVA_RAY,
                             cx + corners[i][0], cy + corners[i][1], arenaOriginZ + 0.5,
                             140.0F, 0.0F, 0.0F, 0.0F, 0.0F, 290);
-                    ray.withCycleTick(i * 20);
+                    ray.withCycleTick(startPhases[i]).withFireCooldown(collapseShift);
                 }
             }
             // 2. Rapid Horizontal Stonewall-29 Barrage every 11 ticks
@@ -1369,7 +1564,15 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
 
     private void grantUpdraftFlight(ServerPlayer player) {
         if (player.isCreative() || player.isSpectator()) return;
-        grantedUpdraftFlight.putIfAbsent(player.getUUID(), player.getAbilities().mayfly);
+        CompoundTag pd = player.getPersistentData();
+        if (!grantedUpdraftFlight.containsKey(player.getUUID())) {
+            boolean prevMayFly = pd.getBoolean(TAG_UPDRAFT_FLIGHT)
+                    ? pd.getBoolean(TAG_PREV_MAYFLY)
+                    : player.getAbilities().mayfly;
+            grantedUpdraftFlight.put(player.getUUID(), prevMayFly);
+            pd.putBoolean(TAG_UPDRAFT_FLIGHT, true);
+            pd.putBoolean(TAG_PREV_MAYFLY, prevMayFly);
+        }
         player.getAbilities().mayfly = true;
         player.getAbilities().flying = true;
         player.onUpdateAbilities();
@@ -1377,19 +1580,44 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         player.hurtMarked = true;
     }
 
+    public static void restoreUpdraftFlightIfTagged(ServerPlayer player, boolean giveSlowFalling) {
+        CompoundTag pd = player.getPersistentData();
+        if (!pd.getBoolean(TAG_UPDRAFT_FLIGHT)) {
+            return;
+        }
+        boolean prevMayFly = pd.getBoolean(TAG_PREV_MAYFLY);
+        pd.remove(TAG_UPDRAFT_FLIGHT);
+        pd.remove(TAG_PREV_MAYFLY);
+        if (!player.isCreative() && !player.isSpectator()) {
+            player.getAbilities().mayfly = prevMayFly;
+            if (!prevMayFly) {
+                player.getAbilities().flying = false;
+            }
+            player.onUpdateAbilities();
+            if (giveSlowFalling) {
+                player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 300, 0, false, false));
+            }
+        }
+    }
+
     private void restoreAllUpdraftFlight(boolean giveSlowFalling) {
         if (grantedUpdraftFlight.isEmpty() || !(this.level() instanceof ServerLevel sl)) return;
         for (var entry : grantedUpdraftFlight.entrySet()) {
             ServerPlayer p = sl.getServer().getPlayerList().getPlayer(entry.getKey());
-            if (p != null && !p.isCreative() && !p.isSpectator()) {
-                boolean prevMayFly = entry.getValue();
-                p.getAbilities().mayfly = prevMayFly;
-                if (!prevMayFly) {
-                    p.getAbilities().flying = false;
-                }
-                p.onUpdateAbilities();
-                if (giveSlowFalling) {
-                    p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 300, 0, false, false));
+            if (p != null) {
+                CompoundTag pd = p.getPersistentData();
+                boolean prevMayFly = pd.getBoolean(TAG_UPDRAFT_FLIGHT) ? pd.getBoolean(TAG_PREV_MAYFLY) : entry.getValue();
+                pd.remove(TAG_UPDRAFT_FLIGHT);
+                pd.remove(TAG_PREV_MAYFLY);
+                if (!p.isCreative() && !p.isSpectator()) {
+                    p.getAbilities().mayfly = prevMayFly;
+                    if (!prevMayFly) {
+                        p.getAbilities().flying = false;
+                    }
+                    p.onUpdateAbilities();
+                    if (giveSlowFalling) {
+                        p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 300, 0, false, false));
+                    }
                 }
             }
         }
@@ -1447,8 +1675,29 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         return new AABB(arenaOriginX - 80, arenaY(40), arenaOriginZ - 80, arenaOriginX + 80, arenaY(140), arenaOriginZ + 80);
     }
 
-    private List<ServerPlayer> getNearbyArenaPlayers(ServerLevel sl) {
-        return sl.getEntitiesOfClass(ServerPlayer.class, combatBounds(), p -> p.isAlive() && !p.isSpectator());
+    List<ServerPlayer> getNearbyArenaPlayers(ServerLevel sl) {
+        List<ServerPlayer> players = sl.players();
+        if (players.isEmpty()) {
+            return List.of();
+        }
+        AABB bounds = combatBounds();
+        List<ServerPlayer> result = new ArrayList<>();
+        for (ServerPlayer p : players) {
+            if (p.isAlive() && !p.isSpectator() && bounds.intersects(p.getBoundingBox())) {
+                result.add(p);
+            }
+        }
+        return result;
+    }
+
+    List<LivingEntity> getCachedArenaVictims(ServerLevel sl) {
+        long now = sl.getGameTime();
+        if (this.cachedVictimsTick != now) {
+            this.cachedVictimsTick = now;
+            this.cachedVictims = sl.getEntitiesOfClass(LivingEntity.class, combatBounds(),
+                    victim -> BossTargets.canHit(this, victim));
+        }
+        return this.cachedVictims;
     }
 
     @Override
@@ -1456,6 +1705,8 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         if (this.rewardsDropped) return;
         this.rewardsDropped = true;
         this.lifecycle = Lifecycle.DEFEATED;
+        if (hasArenaOrigin && level() instanceof ServerLevel sl && SolarSanctumManager.isInSolarSanctum(sl))
+            SolarSanctumManager.onFinaleStarted(sl, arenaOriginX, arenaOriginZ);
         this.entityData.set(DATA_FINALE_START, this.level().getGameTime());
         setHiddenVisual(false);
         setFrozenVulnerable(true);
@@ -1545,6 +1796,8 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         tag.putInt("OriginX", arenaOriginX);
         tag.putInt("OriginZ", arenaOriginZ);
         tag.putFloat("SolarShield", solarShield);
+        tag.putDouble("PhaseOneMaxHealth", phaseOneMaxHealth);
+        tag.putBoolean("AltarBarriersPlaced", altarBarriersPlaced);
         tag.putString("Lifecycle", lifecycle.name());
     }
 
@@ -1565,6 +1818,12 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         if (tag.contains("SolarShield")) {
             this.solarShield = tag.getFloat("SolarShield");
         }
+        if (tag.contains("PhaseOneMaxHealth")) {
+            this.phaseOneMaxHealth = tag.getDouble("PhaseOneMaxHealth");
+        }
+        if (tag.getBoolean("AltarBarriersPlaced")) {
+            this.pendingClearAltarBarriers = true;
+        }
         if (tag.contains("Lifecycle")) {
             try {
                 this.lifecycle = Lifecycle.valueOf(tag.getString("Lifecycle"));
@@ -1572,9 +1831,14 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
                 this.lifecycle = Lifecycle.DORMANT;
             }
         }
+        this.setSecondaryMax(SHIELD_MAX);
+        this.setSecondaryValue(this.solarShield);
         if (lifecycle == Lifecycle.ACTIVE_PHASE1 || lifecycle == Lifecycle.ACTIVE_PHASE2
                 || lifecycle == Lifecycle.PHASE_TRANSITION || lifecycle == Lifecycle.AWAKEN_INTRO) {
-            setBossName(Component.translatable(lifecycle == Lifecycle.ACTIVE_PHASE2
+            boolean p2 = lifecycle == Lifecycle.ACTIVE_PHASE2;
+            setPhase(p2 ? 2 : 1);
+            this.bossEvent.setColor(p2 ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.YELLOW);
+            setBossName(Component.translatable(p2
                     ? "entity.aether_reforged.legendary_sun_spirit.phase2"
                     : "entity.aether_reforged.legendary_sun_spirit.phase1"));
             setBossFight(true);
@@ -1596,17 +1860,24 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     @Override
     public BlockState convertBlock(BlockState state) { return null; }
 
+    private static final java.util.function.Supplier<Music> CUSTOM_MUSIC_P1 =
+            com.google.common.base.Suppliers.memoize(() -> new Music(ModRegistries.MUSIC_SUN_PHASE1.getHolder().orElseThrow(), 0, 0, true));
+    private static final java.util.function.Supplier<Music> CUSTOM_MUSIC_P2 =
+            com.google.common.base.Suppliers.memoize(() -> new Music(ModRegistries.MUSIC_SUN_PHASE2.getHolder().orElseThrow(), 0, 0, true));
+    private static final java.util.function.Supplier<Music> VANILLA_MUSIC =
+            com.google.common.base.Suppliers.memoize(() -> new Music(AetherSoundEvents.MUSIC_BOSS_SUN_SPIRIT.getHolder().orElseThrow(), 0, 0, true));
+
     @Nullable
     @Override
     public Music getBossMusic() {
         int ms = this.getMusicState();
-        if (ms == MUSIC_PHASE1) {
-            return new Music(ModRegistries.MUSIC_SUN_PHASE1.getHolder().orElseThrow(), 0, 0, true);
+        if (ms == MUSIC_SILENT) {
+            return null;
         }
-        if (ms == MUSIC_PHASE2) {
-            return new Music(ModRegistries.MUSIC_SUN_PHASE2.getHolder().orElseThrow(), 0, 0, true);
+        if (AetherReforgedConfig.useVanillaBossMusic()) {
+            return VANILLA_MUSIC.get();
         }
-        return null;
+        return ms == MUSIC_PHASE2 ? CUSTOM_MUSIC_P2.get() : CUSTOM_MUSIC_P1.get();
     }
 
     @Override
