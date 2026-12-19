@@ -114,6 +114,7 @@ public class AstralRiftBlockEntityRenderer implements BlockEntityRenderer<Astral
         if (LunarShaderCompat.isRenderingShadowPass() || LunarShaderCompat.shouldDeferToAfterLevel()) return;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
+        if (LunarFinale.isVoid(level)) return; // Draw after the black background in LunarShaderCompat.
         if (level == null) {
             QUEUED_RIFTS.clear();
             return;
@@ -181,8 +182,8 @@ public class AstralRiftBlockEntityRenderer implements BlockEntityRenderer<Astral
     private static void renderSingleRift(ClientLevel level, BlockPos pos, boolean returnRift,
                                          Vec3 cam, float partialTick, float waveTime,
                                          PoseStack poseStack, Matrix4f modelView, Matrix4f projection) {
-        // The final pass draws the dim idle slit. Resume the regular portal for its opening animation.
-        if (returnRift && LunarFinale.isVoid(level) && !AstralRiftTransition.isActiveRift(pos)) return;
+        float alpha = returnRift ? LunarFinale.riftAlpha(level, partialTick) : 1.0F;
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
         boolean ready = returnRift || (AetherTimeHelper.isNight(level)
                 && StarTrials.view(level, pos.subtract(StarCircuit.RIFT)).open());
         boolean isActive = AstralRiftTransition.isActiveRift(pos);
@@ -201,7 +202,8 @@ public class AstralRiftBlockEntityRenderer implements BlockEntityRenderer<Astral
         float maxHalfW = Mth.lerp(surge, idleHalfW, 0.62F);
         float moonHalf = halfH * AstralRiftTransition.MOON_HEIGHT_RATIO;
 
-        float bob = 0.055F * Mth.sin(waveTime * 0.055F) * (1.0F - surge);
+        float bob = returnRift && LunarFinale.isVoid(level) ? 0.0F
+                : 0.055F * Mth.sin(waveTime * 0.055F) * (1.0F - surge);
         double wx = pos.getX() + 0.5;
         double wy = pos.getY() + PORTAL_CENTER_Y + bob;
         double wz = pos.getZ() + 0.5;

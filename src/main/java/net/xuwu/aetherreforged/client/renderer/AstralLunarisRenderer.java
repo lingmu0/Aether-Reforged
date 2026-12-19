@@ -19,6 +19,7 @@ import net.xuwu.aetherreforged.client.vfx.LunarSpellShaders;
 import net.xuwu.aetherreforged.client.vfx.LunarVoxelMeshes;
 import net.xuwu.aetherreforged.combat.BossAction;
 import net.xuwu.aetherreforged.entity.lunar.AstralLunarisEntity;
+import net.xuwu.aetherreforged.worldgen.lunar.LunarExpanseManager;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import software.bernie.geckolib.cache.texture.AutoGlowingTexture;
@@ -229,7 +230,7 @@ public class AstralLunarisRenderer extends GeoEntityRenderer<AstralLunarisEntity
     private static float computeDeathOpacity(AstralLunarisEntity entity, float partialTick) {
         float age = entity.deathTime + partialTick;
         // Keep the body in the scene texture until the glass splits, including low-FPS captures.
-        return 1.0F - Mth.clamp((age - 84.0F) / 12.0F, 0.0F, 1.0F);
+        return 1.0F - Mth.clamp((age - LunarExpanseManager.SHATTER_TICK - 8.0F) / 12.0F, 0.0F, 1.0F);
     }
 
     @Override

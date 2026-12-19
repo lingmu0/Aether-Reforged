@@ -68,8 +68,8 @@ public final class LunarExpanseManager {
             ResourceLocation.fromNamespaceAndPath(AetherReforged.MOD_ID, "lunar_expanse"));
 
     public static final int IMPACT_TICK = 28;
-    public static final int SHATTER_TICK = 76;
-    public static final int VOID_TICK = 102;
+    public static final int SHATTER_TICK = IMPACT_TICK + 64;
+    public static final int VOID_TICK = SHATTER_TICK + 26;
     public static final int SLOT_SPACING = 512;
     public static final int ARENA_FLOOR_Y = 63;
     public static final int PLAYER_SPAWN_Y = 64;
@@ -155,6 +155,10 @@ public final class LunarExpanseManager {
         ServerLevel sourceLevel = player.serverLevel();
         LunarSavedData data = LunarSavedData.get(lunar);
         SlotRecord slot = data.getOrCreateSlot(sourceLevel.dimension(), riftPos);
+        if (slot.closed) {
+            player.displayClientMessage(Component.translatable("message.aether_reforged.diamond_rift_closed"), true);
+            return;
+        }
         ensureArenaBuilt(lunar, data, slot);
 
         // Save exact return point (3 blocks south of the Acropolis Rift, standing safely on the sanctuary floor)
@@ -187,21 +191,20 @@ public final class LunarExpanseManager {
         if (PENDING.containsKey(player.getUUID())) return;
 
         ServerLevel lunar = getLunarLevel(server);
+        if (lunar == null || player.serverLevel() != lunar) return;
+        int idx = nearestSlotIndex(riftPos.getX());
         ResourceKey<Level> returnDim = Level.OVERWORLD;
         Vec3 returnPos = null;
-        if (lunar != null) {
-            LunarSavedData data = LunarSavedData.get(lunar);
-            ReturnRecord rec = data.playerReturns.get(player.getUUID());
-            if (rec != null) {
-                returnDim = rec.dimension;
-                returnPos = new Vec3(rec.pos.getX() + 0.5, rec.pos.getY() + 0.1, rec.pos.getZ() + 0.5);
-            } else {
-                int idx = nearestSlotIndex(player.getX());
-                SlotRecord slot = data.slotsByIndex.get(idx);
-                if (slot != null) {
-                    returnDim = slot.sourceDim;
-                    returnPos = new Vec3(slot.sourceRiftPos.getX() + 0.5, slot.sourceRiftPos.getY() - 0.9, slot.sourceRiftPos.getZ() - 3.5);
-                }
+        LunarSavedData data = LunarSavedData.get(lunar);
+        ReturnRecord rec = data.playerReturns.get(player.getUUID());
+        if (rec != null && rec.slotIndex == idx) {
+            returnDim = rec.dimension;
+            returnPos = new Vec3(rec.pos.getX() + 0.5, rec.pos.getY() + 0.1, rec.pos.getZ() + 0.5);
+        } else {
+            SlotRecord slot = data.slotsByIndex.get(idx);
+            if (slot != null) {
+                returnDim = slot.sourceDim;
+                returnPos = new Vec3(slot.sourceRiftPos.getX() + 0.5, slot.sourceRiftPos.getY() - 0.9, slot.sourceRiftPos.getZ() - 3.5);
             }
         }
         ServerLevel destLevel = server.getLevel(returnDim);
@@ -212,7 +215,7 @@ public final class LunarExpanseManager {
         }
 
         PENDING.put(player.getUUID(), new PendingTransition(
-                player.getUUID(), false, destLevel.dimension(), player.position(), returnPos, 0.0F, 0.0F, -1, RIFT_OPEN_TICKS));
+                player.getUUID(), false, destLevel.dimension(), player.position(), returnPos, 0.0F, 0.0F, idx, RIFT_OPEN_TICKS));
         COOLDOWN_UNTIL.put(player.getUUID(), now + RIFT_OPEN_TICKS + 40L);
 
         ModNetworking.sendAstralRiftTransition(player, false, riftPos, RIFT_OPEN_TICKS);
@@ -492,6 +495,33 @@ public final class LunarExpanseManager {
         }
     }
 
+    private static boolean occupied(ServerLevel lunar, int index) {
+        return lunar.players().stream().anyMatch(p -> nearestSlotIndex(p.getX()) == index)
+                || PENDING.values().stream().anyMatch(pt -> pt.slotIndex == index);
+    }
+
+    // Commit only after a successful transfer. The first return seals the entrance,
+    // while the last player takes the exit with them. Removing the base removes all three parts.
+    private static void finishReturn(ServerPlayer player, int index) {
+        ServerLevel lunar = getLunarLevel(player.serverLevel().getServer());
+        if (lunar == null) return;
+        LunarSavedData data = LunarSavedData.get(lunar);
+        SlotRecord slot = data.slotsByIndex.get(index);
+        if (slot == null || !player.level().dimension().equals(slot.sourceDim) || !slot.closeOnReturn()) return;
+        ServerLevel source = player.serverLevel();
+        data.playerReturns.remove(player.getUUID());
+        data.setDirty();
+        if (source.getBlockState(slot.sourceRiftPos).is(ModRegistries.ASTRAL_RIFT.get())) {
+            source.removeBlock(slot.sourceRiftPos, false);
+            source.playSound(null, slot.sourceRiftPos, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, .7F, .85F);
+        }
+        if (!occupied(lunar, index)) {
+            BlockPos exit = new BlockPos(slot.originX(), PLAYER_SPAWN_Y, 0);
+            if (lunar.getBlockState(exit).is(ModRegistries.LUNAR_RETURN_RIFT.get())) lunar.removeBlock(exit, false);
+        }
+        player.displayClientMessage(Component.translatable("message.aether_reforged.diamond_rift_closed"), false);
+    }
+
     /**
      * Resets the linked Lunar Expanse arena for a Rematch Token used inside the Diamond Acropolis.
      */
@@ -500,18 +530,20 @@ public final class LunarExpanseManager {
         if (lunar == null) return false;
         LunarSavedData data = LunarSavedData.get(lunar);
         SlotRecord slot = data.findSlotForRift(source.dimension(), riftPos);
-        if (slot == null) return true;
+        if (slot == null || occupied(lunar, slot.slotIndex)) return false;
+        // A closed rift leaves air. Never replace a player's build or spend a token
+        // when any of the three portal positions is occupied.
+        AstralRiftBlock entrance = ModRegistries.ASTRAL_RIFT.get();
+        for (int part = 0; part < 3; part++) {
+            BlockState state = source.getBlockState(riftPos.above(part));
+            if (!state.isAir() && !(state.is(entrance) && state.getValue(AstralRiftBlock.PART) == part)) return false;
+        }
+        if (!source.getBlockState(riftPos).is(entrance)
+                && !source.setBlock(riftPos, entrance.defaultBlockState(), Block.UPDATE_ALL)) return false;
+        entrance.ensureUpperParts(source, riftPos);
 
         int ox = slot.originX();
         AABB area = new AABB(ox - 88, ARENA_FLOOR_Y - 8, -88, ox + 88, ARENA_FLOOR_Y + 64, 88);
-        // Send any players currently in that slot back safely
-        for (ServerPlayer p : List.copyOf(lunar.players())) {
-            if (Math.abs(p.getX() - ox) < SLOT_SPACING / 2.0) {
-                p.changeDimension(new DimensionTransition(source,
-                        new Vec3(riftPos.getX() + 0.5, riftPos.getY() - 0.9, riftPos.getZ() - 3.5),
-                        Vec3.ZERO, 0.0F, 0.0F, DimensionTransition.PLAY_PORTAL_SOUND));
-            }
-        }
         // Clear any currently-loaded encounter entities immediately AND flag needsEntityPurge so
         // any unloaded boss/projectiles still saved on disk are wiped cleanly upon chunk load!
         RematchTokenItem.clearEncounter(lunar, area, pos -> Math.abs(pos.getX() - ox) <= 88 && Math.abs(pos.getZ()) <= 88);
@@ -523,12 +555,8 @@ public final class LunarExpanseManager {
                 }
             }
         }
-        slot.built = false;
-        slot.defeated = false;
-        slot.collapseStart = -1L;
-        slot.rewardsPlaced = false;
-        slot.needsEntityPurge = true;
-        slot.bossUuid = null;
+        slot.resetEncounter();
+        data.playerReturns.values().removeIf(rec -> rec.slotIndex == slot.slotIndex);
         data.setDirty();
         ensureArenaBuilt(lunar, data, slot);
         return true;
@@ -570,6 +598,7 @@ public final class LunarExpanseManager {
                     moved.fallDistance = 0.0F;
                     moved.invulnerableTime = Math.max(moved.invulnerableTime, 30);
                 }
+                if (moved != null && !pt.toLunar && moved.serverLevel() == dest) finishReturn(moved, pt.slotIndex);
                 if (moved != null && pt.toLunar) {
                     if (isInLunarExpanse(moved.serverLevel())) {
                         LunarSavedData data = LunarSavedData.get(moved.serverLevel());
@@ -595,6 +624,14 @@ public final class LunarExpanseManager {
             LunarSavedData data = LunarSavedData.get(lunar);
             SlotRecord slot = data.slotsByIndex.get(slotIdx);
             if (slot != null && slot.built) {
+                // Someone may have logged out in the arena before the last return.
+                // Restore only their way out, never the entrance, loot or boss.
+                if (slot.closed) {
+                    BlockPos exit = new BlockPos(slot.originX(), PLAYER_SPAWN_Y, 0);
+                    if (lunar.isEmptyBlock(exit)) {
+                        lunar.setBlock(exit, ModRegistries.LUNAR_RETURN_RIFT.get().defaultBlockState(), Block.UPDATE_ALL);
+                    }
+                }
                 if (slot.defeated && slot.collapseStart >= 0) {
                     if (!slot.rewardsPlaced && lunar.getGameTime() - slot.collapseStart >= VOID_TICK) {
                         finishCollapse(lunar, slotIdx);
@@ -641,12 +678,11 @@ public final class LunarExpanseManager {
     }
 
     // --- SavedData persistence ---
-    private static final class SlotRecord {
-        final int slotIndex;
-        final ResourceKey<Level> sourceDim;
-        final BlockPos sourceRiftPos;
+    // Keep encounter progress separate from the permanent rift-to-dimension mapping.
+    static class EncounterState {
         boolean built;
         boolean defeated;
+        boolean closed;
         long collapseStart = -1L;
         double impactX, impactZ;
         boolean rewardsPlaced;
@@ -655,17 +691,62 @@ public final class LunarExpanseManager {
         @Nullable
         UUID bossUuid;
 
-        SlotRecord(int slotIndex, ResourceKey<Level> sourceDim, BlockPos sourceRiftPos,
-                   boolean built, boolean defeated, int layoutVersion,
-                   boolean needsEntityPurge, @Nullable UUID bossUuid) {
+        boolean closeOnReturn() {
+            if (!defeated) return false;
+            closed = true;
+            return true;
+        }
+
+        void resetEncounter() {
+            built = defeated = closed = rewardsPlaced = false;
+            collapseStart = -1L;
+            impactX = impactZ = 0.0;
+            needsEntityPurge = true;
+            bossUuid = null;
+        }
+
+        void loadEncounter(CompoundTag st) {
+            built = st.getBoolean("Built");
+            defeated = st.getBoolean("Defeated");
+            closed = defeated && st.getBoolean("RiftClosed");
+            if (defeated && st.contains("CollapseStart")) {
+                collapseStart = st.getLong("CollapseStart");
+                impactX = st.getDouble("ImpactX");
+                impactZ = st.getDouble("ImpactZ");
+                rewardsPlaced = st.getBoolean("RewardsPlaced");
+            }
+            layoutVersion = st.getInt("LayoutVer");
+            needsEntityPurge = st.getBoolean("Purge");
+            bossUuid = st.hasUUID("BossUuid") ? st.getUUID("BossUuid") : null;
+        }
+
+        void saveEncounter(CompoundTag st) {
+            st.putBoolean("Built", built);
+            st.putBoolean("Defeated", defeated);
+            st.putBoolean("RiftClosed", closed);
+            if (defeated && collapseStart >= 0) {
+                st.putLong("CollapseStart", collapseStart);
+                st.putDouble("ImpactX", impactX);
+                st.putDouble("ImpactZ", impactZ);
+                st.putBoolean("RewardsPlaced", rewardsPlaced);
+            }
+            st.putInt("LayoutVer", layoutVersion);
+            st.putBoolean("Purge", needsEntityPurge);
+            if (bossUuid != null) {
+                st.putUUID("BossUuid", bossUuid);
+            }
+        }
+    }
+
+    private static final class SlotRecord extends EncounterState {
+        final int slotIndex;
+        final ResourceKey<Level> sourceDim;
+        final BlockPos sourceRiftPos;
+
+        SlotRecord(int slotIndex, ResourceKey<Level> sourceDim, BlockPos sourceRiftPos) {
             this.slotIndex = slotIndex;
             this.sourceDim = sourceDim;
             this.sourceRiftPos = sourceRiftPos;
-            this.built = built;
-            this.defeated = defeated;
-            this.layoutVersion = layoutVersion;
-            this.needsEntityPurge = needsEntityPurge;
-            this.bossUuid = bossUuid;
         }
 
         int originX() {
@@ -705,7 +786,7 @@ public final class LunarExpanseManager {
             String key = dim.location() + "@" + pos.asLong();
             SlotRecord existing = slotsByRift.get(key);
             if (existing != null) return existing;
-            SlotRecord created = new SlotRecord(nextSlotIndex++, dim, pos.immutable(), false, false, 0, false, null);
+            SlotRecord created = new SlotRecord(nextSlotIndex++, dim, pos.immutable());
             slotsByIndex.put(created.slotIndex, created);
             slotsByRift.put(key, created);
             setDirty();
@@ -726,15 +807,8 @@ public final class LunarExpanseManager {
                 int idx = st.getInt("Idx");
                 ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(st.getString("Dim")));
                 BlockPos pos = BlockPos.of(st.getLong("Pos"));
-                UUID bId = st.hasUUID("BossUuid") ? st.getUUID("BossUuid") : null;
-                SlotRecord rec = new SlotRecord(idx, dim, pos, st.getBoolean("Built"), st.getBoolean("Defeated"),
-                        st.getInt("LayoutVer"), st.getBoolean("Purge"), bId);
-                if (rec.defeated && st.contains("CollapseStart")) {
-                    rec.collapseStart = st.getLong("CollapseStart");
-                    rec.impactX = st.getDouble("ImpactX");
-                    rec.impactZ = st.getDouble("ImpactZ");
-                    rec.rewardsPlaced = st.getBoolean("RewardsPlaced");
-                }
+                SlotRecord rec = new SlotRecord(idx, dim, pos);
+                rec.loadEncounter(st);
                 data.slotsByIndex.put(idx, rec);
                 data.slotsByRift.put(rec.riftKey(), rec);
             }
@@ -759,19 +833,7 @@ public final class LunarExpanseManager {
                 st.putInt("Idx", rec.slotIndex);
                 st.putString("Dim", rec.sourceDim.location().toString());
                 st.putLong("Pos", rec.sourceRiftPos.asLong());
-                st.putBoolean("Built", rec.built);
-                st.putBoolean("Defeated", rec.defeated);
-                if (rec.defeated && rec.collapseStart >= 0) {
-                    st.putLong("CollapseStart", rec.collapseStart);
-                    st.putDouble("ImpactX", rec.impactX);
-                    st.putDouble("ImpactZ", rec.impactZ);
-                    st.putBoolean("RewardsPlaced", rec.rewardsPlaced);
-                }
-                st.putInt("LayoutVer", rec.layoutVersion);
-                st.putBoolean("Purge", rec.needsEntityPurge);
-                if (rec.bossUuid != null) {
-                    st.putUUID("BossUuid", rec.bossUuid);
-                }
+                rec.saveEncounter(st);
                 slots.add(st);
             }
             tag.put("Slots", slots);

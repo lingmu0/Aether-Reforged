@@ -119,7 +119,7 @@ public final class RematchTokenItem extends Item {
         if (nearest == null) return fail(player, stack, "no_arena");
         if (nearest instanceof DiamondAcropolisStructure.Piece diamond) {
             if (!LunarExpanseManager.resetForRematch(level, diamond.riftPos())) {
-                return fail(player, stack, "wait_arena");
+                return fail(player, stack, "diamond_rift_wait");
             }
             player.getCooldowns().addCooldown(this, 20);
             if (!player.isCreative()) stack.shrink(1);
