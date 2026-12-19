@@ -14,8 +14,8 @@ public final class SolarAltar {
     public static final int CARD_END = RETRACT + TRAVEL;
 
     public static final float CROSS_REACH = 48;
-    public static final float CROSS_HEIGHT = 1.6F;
-    public static final float CROSS_RADIUS = 0.85F;
+    public static final float CROSS_HEIGHT = 4.0F;
+    public static final float CROSS_RADIUS = 1.2F;
     public static final float BLUE_REACH = 29;
     public static final float BLUE_HEIGHT = 6.5F;
     public static final float BLUE_RADIUS = 0.95F;

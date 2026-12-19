@@ -33,6 +33,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraftforge.event.LootTableLoadEvent;
 import net.xuwu.aetherreforged.combat.RemasteredBossEntity;
 import net.xuwu.aetherreforged.core.ModRegistries;
+import net.xuwu.aetherreforged.entity.lunar.AstralMeteorEntity;
+import net.xuwu.aetherreforged.entity.lunar.AstralPrismEntity;
+import net.xuwu.aetherreforged.entity.lunar.LunarCrescentWaveEntity;
+import net.xuwu.aetherreforged.entity.lunar.LunarMirageEntity;
+import net.xuwu.aetherreforged.entity.lunar.LunarOrbEntity;
 import net.xuwu.aetherreforged.entity.slider.LittleSliderEntity;
 import net.xuwu.aetherreforged.entity.slider.SliderConstructEntity;
 import net.xuwu.aetherreforged.entity.slider.SliderStonePlateEntity;
@@ -49,8 +54,10 @@ import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieGuardEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieHeavenSpearEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieSeraphCloneEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieThunderOrbEntity;
+import net.xuwu.aetherreforged.worldgen.lunar.LunarExpanseManager;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumManager;
 import net.xuwu.aetherreforged.worldgen.structure.BronzeSanctumStructure;
+import net.xuwu.aetherreforged.worldgen.structure.DiamondAcropolisStructure;
 import net.xuwu.aetherreforged.worldgen.structure.DungeonBuildHelper;
 import net.xuwu.aetherreforged.worldgen.structure.SilverAcropolisStructure;
 import net.xuwu.aetherreforged.worldgen.structure.SilverGrandThroneHallPiece;
@@ -90,13 +97,16 @@ public final class RematchTokenItem extends Item {
         double best = 48 * 48;
         var structures = level.structureManager();
         for (var start : structures.startsForStructure(player.chunkPosition(), s ->
-                s instanceof BronzeSanctumStructure || s instanceof SilverAcropolisStructure || s instanceof SolarCitadelStructure)) {
+                s instanceof BronzeSanctumStructure || s instanceof SilverAcropolisStructure
+                        || s instanceof SolarCitadelStructure || s instanceof DiamondAcropolisStructure)) {
             for (var piece : start.getPieces()) {
                 if (!(piece instanceof BronzeSanctumStructure.Piece || piece instanceof SilverGrandThroneHallPiece
-                        || piece instanceof SilverThroneRoomPiece || piece instanceof SolarCitadelStructure.Piece)) continue;
+                        || piece instanceof SilverThroneRoomPiece || piece instanceof SolarCitadelStructure.Piece
+                        || piece instanceof DiamondAcropolisStructure.Piece)) continue;
                 BoundingBox matchBox = piece instanceof SilverGrandThroneHallPiece grand
                         ? grand.arenaBoundingBox()
-                        : (piece instanceof SolarCitadelStructure.Piece gold ? gold.rematchBox() : piece.getBoundingBox());
+                        : (piece instanceof SolarCitadelStructure.Piece gold ? gold.rematchBox()
+                        : (piece instanceof DiamondAcropolisStructure.Piece diamond ? diamond.rematchBox() : piece.getBoundingBox()));
                 AABB matchArea = AABB.of(matchBox);
                 double d = player.distanceToSqr(matchArea.getCenter());
                 if (d <= best && matchArea.inflate(4).contains(player.position())) {
@@ -107,6 +117,16 @@ public final class RematchTokenItem extends Item {
             }
         }
         if (nearest == null) return fail(player, stack, "no_arena");
+        if (nearest instanceof DiamondAcropolisStructure.Piece diamond) {
+            if (!LunarExpanseManager.resetForRematch(level, diamond.riftPos())) {
+                return fail(player, stack, "wait_arena");
+            }
+            player.getCooldowns().addCooldown(this, 20);
+            if (!player.isCreative()) stack.shrink(1);
+            level.playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.4F, 1.15F);
+            player.displayClientMessage(Component.translatable("message.aether_reforged.rematch_summoned"), true);
+            return InteractionResultHolder.consume(stack);
+        }
         BoundingBox box = nearest.getBoundingBox();
         if (nearest instanceof SolarCitadelStructure.Piece gold) {
             box = gold.rematchBox();
@@ -215,7 +235,10 @@ public final class RematchTokenItem extends Item {
                     || e instanceof ValkyrieSeraphCloneEntity || e instanceof ValkyrieThunderOrbEntity
                     || e instanceof FrostSundialCrystalEntity || e instanceof SunConstructEntity
                     || e instanceof SunFrostOrbEntity || e instanceof SunMeteorEntity
-                    || e instanceof SunSolarFireballEntity || e instanceof FireMinion;
+                    || e instanceof SunSolarFireballEntity || e instanceof FireMinion
+                    || e instanceof AstralPrismEntity || e instanceof LunarOrbEntity
+                    || e instanceof LunarMirageEntity || e instanceof AstralMeteorEntity
+                    || e instanceof LunarCrescentWaveEntity;
         })) {
             if (e instanceof RemasteredBossEntity<?> boss) boss.setBossFight(false);
             e.discard();

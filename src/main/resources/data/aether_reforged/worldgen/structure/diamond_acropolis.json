@@ -1,0 +1,7 @@
+{
+  "type": "aether_reforged:diamond_acropolis",
+  "biomes": "#aether:is_aether",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none"
+}

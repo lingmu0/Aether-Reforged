@@ -531,7 +531,7 @@ public final class ValkyrieVfxRenderer {
         Vec3 cam = camera.getPosition();
         PoseStack poseStack = event.getPoseStack();
         float partialTick = event.getPartialTick();
-        if (!BLADES.isEmpty() && SolarShaderBridge.shadowPass()) return;
+        if (SolarShaderBridge.shadowPass()) return;
         if (late) {
             if (!bladeCaptured || BLADES.isEmpty()) return;
             bladeCaptured = false;

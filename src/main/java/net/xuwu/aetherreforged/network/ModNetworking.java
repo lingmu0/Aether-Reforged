@@ -8,6 +8,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.PacketDistributor;
 import net.xuwu.aetherreforged.AetherReforged;
 import net.xuwu.aetherreforged.client.hud.ReforgedBossHud;
+import net.xuwu.aetherreforged.client.vfx.AstralRiftTransition;
 import net.xuwu.aetherreforged.client.vfx.SolarPortalClientHooks;
 import net.xuwu.aetherreforged.client.vfx.TelegraphRenderer;
 
@@ -20,14 +21,15 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetworking {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(AetherReforged.MOD_ID, "main"), () -> "1", "1"::equals, "1"::equals);
+            new ResourceLocation(AetherReforged.MOD_ID, "main"), () -> "2", "2"::equals, "2"::equals);
     private ModNetworking() {}
 
     public enum BossTheme {
         BRONZE(0),
         SILVER(1),
         GOLD(2),
-        SOLAR_SERVANT(3);
+        SOLAR_SERVANT(3),
+        DIAMOND(4);
 
         private final int id;
 
@@ -44,6 +46,7 @@ public final class ModNetworking {
                 case 1 -> SILVER;
                 case 2 -> GOLD;
                 case 3 -> SOLAR_SERVANT;
+                case 4 -> DIAMOND;
                 default -> BRONZE;
             };
         }
@@ -60,7 +63,13 @@ public final class ModNetworking {
         EXCALIBUR_SLASH(7),
         CROSS_SANCTUM_GRID(8),
         VALKYRIE_SLASH_ARC(9),
-        SOLAR_MARK(10), SOLAR_WAVE(11), SOLAR_RAY(12), SOLAR_BITS(13);
+        SOLAR_MARK(10), SOLAR_WAVE(11), SOLAR_RAY(12), SOLAR_BITS(13),
+        LUNAR_MARK(14), LUNAR_WAVE(15), LUNAR_RAY(16), LUNAR_BITS(17),
+        LUNAR_RIFT_GATE(18), LUNAR_FRACTURE_SLASH(19), LUNAR_COMET_BEAM(20),
+        LUNAR_ERUPTION_PILLAR(21), LUNAR_SPIRIT_AVATAR(22), LUNAR_AFTERIMAGE(23),
+        LUNAR_FROST_SPIRE(24), LUNAR_STAR_LIGHTNING(25), LUNAR_TWIN_IMPACT(26),
+        LUNAR_ROTATING_CAGE(27), LUNAR_CHECKER_GRID(28),
+        GUARD_SHARDS(29), GUARD_WAVE(30);
 
         private final int id;
 
@@ -201,6 +210,33 @@ public final class ModNetworking {
             }
     }
 
+    public record AstralRiftTransitionPayload(boolean toLunar, int riftX, int riftY, int riftZ, int openTicks) {
+        public static AstralRiftTransitionPayload decode(FriendlyByteBuf buf) {
+            return new AstralRiftTransitionPayload(buf.readBoolean(), buf.readVarInt(), buf.readVarInt(),
+                    buf.readVarInt(), buf.readVarInt());
+        }
+
+        public static void encode(AstralRiftTransitionPayload p, FriendlyByteBuf buf) {
+            buf.writeBoolean(p.toLunar);
+            buf.writeVarInt(p.riftX);
+            buf.writeVarInt(p.riftY);
+            buf.writeVarInt(p.riftZ);
+            buf.writeVarInt(p.openTicks);
+        }
+    }
+
+    public record PlayerImpulsePayload(double dx, double dy, double dz) {
+        public static PlayerImpulsePayload decode(FriendlyByteBuf buf) {
+            return new PlayerImpulsePayload(buf.readDouble(), buf.readDouble(), buf.readDouble());
+        }
+
+        public static void encode(PlayerImpulsePayload p, FriendlyByteBuf buf) {
+            buf.writeDouble(p.dx);
+            buf.writeDouble(p.dy);
+            buf.writeDouble(p.dz);
+        }
+    }
+
     public static void registerPayloads() {
         CHANNEL.messageBuilder(BossHudSyncPayload.class, 0, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(BossHudSyncPayload::encode).decoder(BossHudSyncPayload::decode)
@@ -211,6 +247,21 @@ public final class ModNetworking {
         CHANNEL.messageBuilder(SeamlessTransferPayload.class, 2, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(SeamlessTransferPayload::encode).decoder(SeamlessTransferPayload::decode)
                 .consumerMainThread((msg, context) -> SolarPortalClientHooks.onSeamlessTransferPacket(msg)).add();
+        CHANNEL.messageBuilder(AstralRiftTransitionPayload.class, 3, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(AstralRiftTransitionPayload::encode).decoder(AstralRiftTransitionPayload::decode)
+                .consumerMainThread((msg, context) -> AstralRiftTransition.onPacket(msg)).add();
+        CHANNEL.messageBuilder(PlayerImpulsePayload.class, 4, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(PlayerImpulsePayload::encode).decoder(PlayerImpulsePayload::decode)
+                .consumerMainThread((msg, context) -> TelegraphRenderer.applyPlayerImpulse(msg.dx(), msg.dy(), msg.dz())).add();
+    }
+
+    public static void sendPlayerImpulse(ServerPlayer player, double dx, double dy, double dz) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new PlayerImpulsePayload(dx, dy, dz));
+    }
+
+    public static void sendAstralRiftTransition(ServerPlayer player, boolean toLunar, net.minecraft.core.BlockPos riftPos, int openTicks) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new AstralRiftTransitionPayload(
+                toLunar, riftPos.getX(), riftPos.getY(), riftPos.getZ(), openTicks));
     }
 
     public static void sendSeamlessTransfer(ServerPlayer player, int originX, int originZ, Vec3 vel, float yaw, float pitch) {
@@ -231,7 +282,7 @@ public final class ModNetworking {
         ArenaTelegraphPayload payload = new ArenaTelegraphPayload(
                 kind.id(), start.x, start.y, start.z, end.x, end.y, end.z, radius, durationTicks, argbColor
         );
-        CHANNEL.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(start.x, start.y, start.z, 72.0, level.dimension())), payload);
+        CHANNEL.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(start.x, start.y, start.z, 112.0, level.dimension())), payload);
     }
 
     public static void broadcastCameraShake(ServerLevel level, Vec3 origin, float intensity, int durationTicks) {

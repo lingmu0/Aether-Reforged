@@ -9,6 +9,7 @@ import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.xuwu.aetherreforged.core.AetherReforgedConfig;
 import net.xuwu.aetherreforged.core.ModRegistries;
+import net.xuwu.aetherreforged.entity.lunar.AstralLunarisEntity;
 import net.xuwu.aetherreforged.entity.slider.RemasteredSliderEntity;
 import net.xuwu.aetherreforged.entity.sunspirit.LegendarySunSpiritEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.RemasteredValkyrieQueenEntity;
@@ -17,6 +18,7 @@ public final class BossCombatEvents {
     private BossCombatEvents() {}
 
     private static AetherReforgedConfig.Protection rules(Entity attacker) {
+        if (attacker instanceof AstralLunarisEntity) return AetherReforgedConfig.DIAMOND;
         if (attacker instanceof RemasteredSliderEntity) return AetherReforgedConfig.SLIDER;
         if (attacker instanceof RemasteredValkyrieQueenEntity) return AetherReforgedConfig.QUEEN;
         if (attacker instanceof LegendarySunSpiritEntity) return AetherReforgedConfig.SUN;

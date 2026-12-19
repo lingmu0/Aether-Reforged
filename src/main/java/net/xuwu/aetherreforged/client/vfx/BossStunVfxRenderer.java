@@ -35,6 +35,8 @@ public final class BossStunVfxRenderer {
             ringR = 0.45F; ringG = 0.90F; ringB = 1.0F;
         } else if (boss.getBossTheme() == ModNetworking.BossTheme.BRONZE) {
             ringR = 0.65F; ringG = 0.92F; ringB = 1.0F;
+        } else if (boss.getBossTheme() == ModNetworking.BossTheme.DIAMOND) {
+            ringR = 0.72F; ringG = 0.56F; ringB = 1.0F;
         }
 
         VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());

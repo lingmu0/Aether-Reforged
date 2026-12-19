@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/wall_inventory",
+  "textures": {
+    "wall": "aether_reforged:block/astral_diamond_stone"
+  }
+}

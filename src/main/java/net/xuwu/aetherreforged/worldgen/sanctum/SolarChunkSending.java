@@ -10,7 +10,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** Chunk Sending 2.8 stores a player's unsent packets by X/Z only, across level changes. */
-final class SolarChunkSending {
+public final class SolarChunkSending {
+    private SolarChunkSending() {}
+
     private static final class Hooks {
         private static final Field PENDING = findQueue();
     }
@@ -23,21 +25,21 @@ final class SolarChunkSending {
         } catch (ReflectiveOperationException | SecurityException ignored) {
             // A newer version may use a different data structure. Do not touch it.
         }
-        AetherReforged.LOGGER.warn("Solar Sanctum: unrecognized Chunk Sending queue");
+        AetherReforged.LOGGER.warn("Dimension transfer: unrecognized Chunk Sending queue");
         return null;
     }
 
-    static void changeLevel(ServerPlayer player, Runnable teleport) {
+    public static void changeLevel(ServerPlayer player, Runnable teleport) {
         if (Hooks.PENDING != null) {
             try {
                 if (Hooks.PENDING.get(player) instanceof Map<?, ?> queue && !queue.isEmpty()) {
                     ServerLevel source = player.serverLevel();
                     int count = separate(queue, teleport, () -> player.serverLevel() == source);
-                    if (count > 0) AetherReforged.LOGGER.info("Solar Sanctum: discarded {} old-dimension chunk batches", count);
+                    if (count > 0) AetherReforged.LOGGER.info("Dimension transfer: discarded {} old-dimension chunk batches", count);
                     return;
                 }
             } catch (IllegalAccessException ex) {
-                AetherReforged.LOGGER.warn("Solar Sanctum: unable to separate queued chunks", ex);
+                AetherReforged.LOGGER.warn("Dimension transfer: unable to separate queued chunks", ex);
             }
         }
         teleport.run();

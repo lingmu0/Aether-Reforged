@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/stairs",
+  "textures": {
+    "bottom": "aether_reforged:block/astral_diamond_stone",
+    "side": "aether_reforged:block/astral_diamond_stone",
+    "top": "aether_reforged:block/astral_diamond_stone"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "structures": [
+    {
+      "structure": "aether_reforged:diamond_acropolis",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 18696054,
+    "spacing": 40,
+    "separation": 22,
+    "exclusion_zone": {
+      "chunk_count": 6,
+      "other_set": "aether:silver_and_gold_dungeons"
+    }
+  }
+}

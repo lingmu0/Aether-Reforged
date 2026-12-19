@@ -10,14 +10,20 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent.ClientTickEvent;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
+import net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.xuwu.aetherreforged.client.compat.AetherTooltipHandler;
 import net.xuwu.aetherreforged.client.hud.ReforgedBossHud;
+import net.xuwu.aetherreforged.client.renderer.AstralLunarisRenderer;
+import net.xuwu.aetherreforged.client.renderer.AstralPrismRenderer;
+import net.xuwu.aetherreforged.client.renderer.AstralRiftBlockEntityRenderer;
+import net.xuwu.aetherreforged.client.renderer.DaylightBarrierBlockEntityRenderer;
 import net.xuwu.aetherreforged.client.renderer.LegendarySunSpiritRenderer;
 import net.xuwu.aetherreforged.client.renderer.LittleSliderRenderer;
+import net.xuwu.aetherreforged.client.renderer.LunarEffectRenderers;
 import net.xuwu.aetherreforged.client.renderer.ReforgedProjectileRenderers;
 import net.xuwu.aetherreforged.client.renderer.RemasteredSliderRenderer;
 import net.xuwu.aetherreforged.client.renderer.RemasteredSunSpiritRenderer;
@@ -25,14 +31,23 @@ import net.xuwu.aetherreforged.client.renderer.RemasteredValkyrieQueenRenderer;
 import net.xuwu.aetherreforged.client.renderer.SliderConstructRenderer;
 import net.xuwu.aetherreforged.client.renderer.SliderModels;
 import net.xuwu.aetherreforged.client.renderer.SliderWallMuralRenderer;
+import net.xuwu.aetherreforged.client.renderer.StarGuardianRenderer;
 import net.xuwu.aetherreforged.client.renderer.SunConstructRenderer;
 import net.xuwu.aetherreforged.client.renderer.SunCrystalRenderer;
 import net.xuwu.aetherreforged.client.renderer.SunModels;
 import net.xuwu.aetherreforged.client.renderer.ValkyrieBoomerangLanceRenderer;
 import net.xuwu.aetherreforged.client.renderer.ValkyrieGuardRenderer;
 import net.xuwu.aetherreforged.client.renderer.ValkyrieSeraphCloneRenderer;
+import net.xuwu.aetherreforged.client.vfx.AstralRiftTransition;
 import net.xuwu.aetherreforged.client.vfx.BlockShockwaveRenderer;
+import net.xuwu.aetherreforged.client.vfx.CataclysmLunarVfx;
+import net.xuwu.aetherreforged.client.vfx.DaylightDomeRenderer;
 import net.xuwu.aetherreforged.client.vfx.ExcaliburImpactFrame;
+import net.xuwu.aetherreforged.client.vfx.LunarArenaBarrierRenderer;
+import net.xuwu.aetherreforged.client.vfx.LunarExpanseSkyEffects;
+import net.xuwu.aetherreforged.client.vfx.LunarMirrorWaterRenderer;
+import net.xuwu.aetherreforged.client.vfx.LunarShaderCompat;
+import net.xuwu.aetherreforged.client.vfx.LunarSpellShaders;
 import net.xuwu.aetherreforged.client.vfx.SeamlessSolarTransferScreen;
 import net.xuwu.aetherreforged.client.vfx.SolarPortalRenderer;
 import net.xuwu.aetherreforged.client.vfx.TelegraphRenderer;
@@ -50,8 +65,13 @@ public final class ClientEvents {
 
     public static void init(IEventBus modBus) {
         modBus.addListener(ClientEvents::registerRenderers);
+        modBus.addListener(ClientEvents::registerDimensionEffects);
         modBus.addListener(SolarPortalRenderer::registerShader);
         modBus.addListener(ValkyrieVfxRenderer::registerBladeShader);
+        modBus.addListener(LunarMirrorWaterRenderer::registerShader);
+        modBus.addListener(LunarSpellShaders::registerShaders);
+        modBus.addListener(LunarArenaBarrierRenderer::registerShader);
+        modBus.addListener(DaylightDomeRenderer::registerShader);
         modBus.addListener(SliderModels::registerAdditionalModels);
         modBus.addListener(SunModels::registerAdditionalModels);
         modBus.addListener(ClientEvents::registerReloadListeners);
@@ -62,21 +82,38 @@ public final class ClientEvents {
         MinecraftForge.EVENT_BUS.addListener(ClientEvents::onClientTick);
         MinecraftForge.EVENT_BUS.addListener(SolarPortalRenderer::onTickPre);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, SeamlessSolarTransferScreen::onScreenOpening);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, LunarShaderCompat::onRenderLevelStage);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, LunarMirrorWaterRenderer::onRenderLevelStage);
         MinecraftForge.EVENT_BUS.addListener(TelegraphRenderer::onRenderLevelStage);
         MinecraftForge.EVENT_BUS.addListener(BlockShockwaveRenderer::onRenderLevelStage);
         MinecraftForge.EVENT_BUS.addListener(ValkyrieVfxRenderer::onRenderLevelStage);
         MinecraftForge.EVENT_BUS.addListener(ExcaliburImpactFrame::onRenderLevelStage);
         MinecraftForge.EVENT_BUS.addListener(SolarPortalRenderer::onRenderLevelStage);
+        MinecraftForge.EVENT_BUS.addListener(DaylightDomeRenderer::onRenderLevelStage);
+        MinecraftForge.EVENT_BUS.addListener(CataclysmLunarVfx::onRenderLevelStage);
+        MinecraftForge.EVENT_BUS.addListener(LunarArenaBarrierRenderer::onRenderLevelStage);
+        MinecraftForge.EVENT_BUS.addListener(AstralRiftBlockEntityRenderer::onRenderLevelStage);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, LunarShaderCompat::onRenderFramePre);
         MinecraftForge.EVENT_BUS.addListener(SolarPortalRenderer::onFramePre);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, AstralRiftTransition::onRenderFramePre);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, SolarPortalRenderer::onFramePost);
         MinecraftForge.EVENT_BUS.addListener(TelegraphRenderer::onCameraAngles);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, AstralRiftTransition::onCameraAngles);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, AstralRiftTransition::onMovementInput);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, AstralRiftTransition::onInteractionTriggered);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, AstralRiftTransition::onMouseScroll);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, ReforgedBossHud::onRenderBossBar);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, AstralRiftTransition::onRenderGuiPost);
         MinecraftForge.EVENT_BUS.addListener(AetherTooltipHandler::onItemTooltip);
         MinecraftForge.EVENT_BUS.addListener(ClientEvents::onLoggingOut);
     }
 
     private static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((ResourceManagerReloadListener) resources -> SolarPortalRenderer.invalidatePreview());
+    }
+
+    private static void registerDimensionEffects(RegisterDimensionSpecialEffectsEvent event) {
+        event.register(LunarExpanseSkyEffects.EFFECTS_ID, new LunarExpanseSkyEffects());
     }
 
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -102,6 +139,20 @@ public final class ClientEvents {
         event.registerEntityRenderer(ModRegistries.SUN_METEOR.get(), ReforgedProjectileRenderers.SunMeteorRenderer::new);
         event.registerEntityRenderer(ModRegistries.FROST_SUNDIAL_CRYSTAL.get(),
                 net.minecraft.client.renderer.entity.NoopRenderer::new);
+
+        event.registerEntityRenderer(ModRegistries.STAR_GUARDIAN.get(), StarGuardianRenderer::new);
+        event.registerEntityRenderer(ModRegistries.STAR_SENTINEL.get(), StarGuardianRenderer::new);
+        event.registerEntityRenderer(ModRegistries.MIRROR_MAGE.get(), StarGuardianRenderer::new);
+        event.registerEntityRenderer(ModRegistries.STAR_BLADE.get(), StarGuardianRenderer::new);
+        event.registerEntityRenderer(ModRegistries.ASTRAL_LUNARIS.get(), AstralLunarisRenderer::new);
+        event.registerEntityRenderer(ModRegistries.ASTRAL_PRISM.get(), AstralPrismRenderer::new);
+        event.registerEntityRenderer(ModRegistries.LUNAR_ORB.get(), LunarEffectRenderers.OrbRenderer::new);
+        event.registerEntityRenderer(ModRegistries.LUNAR_MIRAGE.get(), LunarEffectRenderers.MirageRenderer::new);
+        event.registerEntityRenderer(ModRegistries.ASTRAL_METEOR.get(), LunarEffectRenderers.MeteorRenderer::new);
+        event.registerEntityRenderer(ModRegistries.LUNAR_CRESCENT_WAVE.get(), LunarEffectRenderers.CrescentWaveRenderer::new);
+
+        event.registerBlockEntityRenderer(ModRegistries.DAYLIGHT_BARRIER_BE.get(), DaylightBarrierBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistries.ASTRAL_RIFT_BE.get(), AstralRiftBlockEntityRenderer::new);
     }
 
     private static void onEntityJoin(EntityJoinLevelEvent event) {
@@ -119,6 +170,7 @@ public final class ClientEvents {
         if (!(event.getLevel() instanceof ClientLevel old)) return;
         EFFECT_CASTERS.removeIf(e -> e.level() == old);
         // Portal previews have their own dimension handoff and must survive this transition.
+        AstralRiftBlockEntityRenderer.clearQueue();
         clearCombatEffects();
     }
 
@@ -150,6 +202,10 @@ public final class ClientEvents {
         ValkyrieVfxRenderer.clientTick();
         ExcaliburImpactFrame.clientTick();
         SolarPortalRenderer.clientTick();
+        AstralRiftTransition.clientTick();
+        CataclysmLunarVfx.clientTick();
+        LunarMirrorWaterRenderer.clientTick();
+        LunarArenaBarrierRenderer.clientTick();
     }
 
     private static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -157,6 +213,13 @@ public final class ClientEvents {
         ReforgedBossHud.clearAll();
         clearCombatEffects();
         SolarPortalRenderer.clearAll();
+        AstralRiftTransition.clearAll();
+        AstralRiftBlockEntityRenderer.clearQueue();
+        LunarMirrorWaterRenderer.clearAll();
+        LunarArenaBarrierRenderer.clearAll();
+        LunarExpanseSkyEffects.clearState();
+        LunarShaderCompat.clearAll();
+        LunarSpellShaders.releaseBuffers();
     }
 
     private static void clearCombatEffects() {
@@ -164,5 +227,10 @@ public final class ClientEvents {
         BlockShockwaveRenderer.clearAll();
         ValkyrieVfxRenderer.clearAll();
         ExcaliburImpactFrame.clearAll();
+        CataclysmLunarVfx.clearAll();
+        LunarMirrorWaterRenderer.clearAll();
+        LunarArenaBarrierRenderer.clearAll();
+        LunarExpanseSkyEffects.clearState();
+        LunarShaderCompat.clearAll();
     }
 }

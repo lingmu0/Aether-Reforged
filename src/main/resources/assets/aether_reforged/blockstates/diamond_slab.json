@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "aether_reforged:block/diamond_slab"
+    },
+    "type=double": {
+      "model": "aether_reforged:block/astral_diamond_stone"
+    },
+    "type=top": {
+      "model": "aether_reforged:block/diamond_slab_top"
+    }
+  }
+}

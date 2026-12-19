@@ -1,0 +1,17 @@
+{
+  "vertex": "aether_reforged:lunar_arena_barrier",
+  "fragment": "aether_reforged:lunar_arena_barrier",
+  "attributes": ["Position", "UV0", "Color"],
+  "samplers": [],
+  "uniforms": [
+    {"name": "ModelViewMat",  "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]},
+    {"name": "ProjMat",       "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]},
+    {"name": "WallTime",      "type": "float",     "count": 1,  "values": [0.0]},
+    {"name": "Eclipse",       "type": "float",     "count": 1,  "values": [0.0]},
+    {"name": "PlayerWallPos", "type": "float",     "count": 4,  "values": [0.0, 0.0, 0.0, 0.0]},
+    {"name": "Touch0",        "type": "float",     "count": 4,  "values": [0.0, 0.0, 0.0, 99.0]},
+    {"name": "Touch1",        "type": "float",     "count": 4,  "values": [0.0, 0.0, 0.0, 99.0]},
+    {"name": "Touch2",        "type": "float",     "count": 4,  "values": [0.0, 0.0, 0.0, 99.0]},
+    {"name": "Touch3",        "type": "float",     "count": 4,  "values": [0.0, 0.0, 0.0, 99.0]}
+  ]
+}

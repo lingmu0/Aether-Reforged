@@ -1,0 +1,15 @@
+{
+  "vertex": "aether_reforged:daylight_dome",
+  "fragment": "aether_reforged:daylight_dome",
+  "attributes": ["Position", "UV0", "Color"],
+  "samplers": [],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+    { "name": "DomeTime", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "BarrierAlpha", "type": "float", "count": 1, "values": [ 1.0 ] },
+    { "name": "DomeCenterRel", "type": "float", "count": 3, "values": [ 0.0, 0.0, 0.0 ] },
+    { "name": "DomeRadii", "type": "float", "count": 4, "values": [ 114.0, 74.0, 32.0, 114.0 ] },
+    { "name": "PlayerHitRel", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] }
+  ]
+}

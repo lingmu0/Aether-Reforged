@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "aether_reforged:locked_angelic_wall"
+    "aether_reforged:locked_angelic_wall",
+    "aether_reforged:diamond_wall",
+    "aether_reforged:locked_diamond_wall"
   ]
 }
