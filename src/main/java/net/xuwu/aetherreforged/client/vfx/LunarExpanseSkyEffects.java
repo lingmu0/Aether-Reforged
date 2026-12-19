@@ -170,7 +170,7 @@ public final class LunarExpanseSkyEffects extends DimensionSpecialEffects {
     @Override
     public boolean renderSky(ClientLevel level, int ticks, float partialTick, PoseStack poseStack,
                              Camera camera, Matrix4f projectionMatrix, boolean isFoggy, Runnable setupFog) {
-        if (LunarShaderCompat.isRenderingShadowPass()) {
+        if (LunarShaderCompat.isRenderingShadowPass() || LunarFinale.isVoid(level)) {
             return true;
         }
         // When an Iris / Oculus shaderpack is active, render the celestial sky dome, Milky Way, stars,

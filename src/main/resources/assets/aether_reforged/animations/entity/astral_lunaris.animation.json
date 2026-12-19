@@ -9583,403 +9583,1065 @@
                                                    }
                                      },
                        "death":  {
-                                     "loop":  "hold_on_last_frame",
-                                     "animation_length":  2.4,
-                                     "bones":  {
-                                                   "body":  {
-                                                                "position":  {
-                                                                                 "0.0":  {
-                                                                                             "post":  {
-                                                                                                          "vector":  [
-                                                                                                                         0,
-                                                                                                                         1.5,
-                                                                                                                         0
-                                                                                                                     ]
-                                                                                                      },
-                                                                                             "lerp_mode":  "catmullrom"
-                                                                                         },
-                                                                                 "1.2":  {
-                                                                                             "post":  {
-                                                                                                          "vector":  [
-                                                                                                                         0,
-                                                                                                                         -3.5,
-                                                                                                                         0
-                                                                                                                     ]
-                                                                                                      },
-                                                                                             "lerp_mode":  "catmullrom"
-                                                                                         },
-                                                                                 "2.4":  {
-                                                                                             "post":  {
-                                                                                                          "vector":  [
-                                                                                                                         0,
-                                                                                                                         -5.5,
-                                                                                                                         0
-                                                                                                                     ]
-                                                                                                      },
-                                                                                             "lerp_mode":  "catmullrom"
-                                                                                         }
-                                                                             }
-                                                            },
-                                                   "lunar_scepter":  {
-                                                                         "rotation":  {
-                                                                                          "0.0":  {
-                                                                                                      "post":  {
-                                                                                                                   "vector":  [
-                                                                                                                                  0,
-                                                                                                                                  0,
-                                                                                                                                  0
-                                                                                                                              ]
-                                                                                                               },
-                                                                                                      "lerp_mode":  "catmullrom"
-                                                                                                  },
-                                                                                          "1.2":  {
-                                                                                                      "post":  {
-                                                                                                                   "vector":  [
-                                                                                                                                  -28,
-                                                                                                                                  0,
-                                                                                                                                  -12
-                                                                                                                              ]
-                                                                                                               },
-                                                                                                      "lerp_mode":  "catmullrom"
-                                                                                                  },
-                                                                                          "2.4":  {
-                                                                                                      "post":  {
-                                                                                                                   "vector":  [
-                                                                                                                                  -42,
-                                                                                                                                  0,
-                                                                                                                                  -18
-                                                                                                                              ]
-                                                                                                               },
-                                                                                                      "lerp_mode":  "catmullrom"
-                                                                                                  }
-                                                                                      }
-                                                                     },
-                                                   "celestial_aura":  {
-                                                                          "position":  {
-                                                                                           "0.0":  {
-                                                                                                       "post":  {
-                                                                                                                    "vector":  [
-                                                                                                                                   0,
-                                                                                                                                   1.5,
-                                                                                                                                   0
-                                                                                                                               ]
-                                                                                                                },
-                                                                                                       "lerp_mode":  "catmullrom"
-                                                                                                   },
-                                                                                           "1.2":  {
-                                                                                                       "post":  {
-                                                                                                                    "vector":  [
-                                                                                                                                   0,
-                                                                                                                                   -5.5,
-                                                                                                                                   2
-                                                                                                                               ]
-                                                                                                                },
-                                                                                                       "lerp_mode":  "catmullrom"
-                                                                                                   },
-                                                                                           "2.4":  {
-                                                                                                       "post":  {
-                                                                                                                    "vector":  [
-                                                                                                                                   0,
-                                                                                                                                   -8.5,
-                                                                                                                                   4
-                                                                                                                               ]
-                                                                                                                },
-                                                                                                       "lerp_mode":  "catmullrom"
-                                                                                                   }
-                                                                                       },
-                                                                          "scale":  {
-                                                                                        "0.0":  {
-                                                                                                    "post":  {
-                                                                                                                 "vector":  [
-                                                                                                                                1,
-                                                                                                                                1,
-                                                                                                                                1
-                                                                                                                            ]
-                                                                                                             },
-                                                                                                    "lerp_mode":  "catmullrom"
-                                                                                                },
-                                                                                        "1.6":  {
-                                                                                                    "post":  {
-                                                                                                                 "vector":  [
-                                                                                                                                0.75,
-                                                                                                                                0.75,
-                                                                                                                                0.75
-                                                                                                                            ]
-                                                                                                             },
-                                                                                                    "lerp_mode":  "catmullrom"
-                                                                                                },
-                                                                                        "2.4":  {
-                                                                                                    "post":  {
-                                                                                                                 "vector":  [
-                                                                                                                                0.18,
-                                                                                                                                0.18,
-                                                                                                                                0.18
-                                                                                                                            ]
-                                                                                                             },
-                                                                                                    "lerp_mode":  "catmullrom"
-                                                                                                }
-                                                                                    }
-                                                                      },
-                                                   "torso":  {
-                                                                 "rotation":  {
-                                                                                  "0.0":  {
-                                                                                              "post":  {
-                                                                                                           "vector":  [
-                                                                                                                          0,
-                                                                                                                          0,
-                                                                                                                          0
-                                                                                                                      ]
-                                                                                                       },
-                                                                                              "lerp_mode":  "catmullrom"
-                                                                                          },
-                                                                                  "1.2":  {
-                                                                                              "post":  {
-                                                                                                           "vector":  [
-                                                                                                                          30,
-                                                                                                                          0,
-                                                                                                                          6
-                                                                                                                      ]
-                                                                                                       },
-                                                                                              "lerp_mode":  "catmullrom"
-                                                                                          },
-                                                                                  "2.4":  {
-                                                                                              "post":  {
-                                                                                                           "vector":  [
-                                                                                                                          42,
-                                                                                                                          0,
-                                                                                                                          8
-                                                                                                                      ]
-                                                                                                       },
-                                                                                              "lerp_mode":  "catmullrom"
-                                                                                          }
-                                                                              }
-                                                             },
-                                                   "head":  {
-                                                                "rotation":  {
-                                                                                 "0.0":  {
-                                                                                             "post":  {
-                                                                                                          "vector":  [
-                                                                                                                         0,
-                                                                                                                         0,
-                                                                                                                         0
-                                                                                                                     ]
-                                                                                                      },
-                                                                                             "lerp_mode":  "catmullrom"
-                                                                                         },
-                                                                                 "1.2":  {
-                                                                                             "post":  {
-                                                                                                          "vector":  [
-                                                                                                                         24,
-                                                                                                                         0,
-                                                                                                                         0
-                                                                                                                     ]
-                                                                                                      },
-                                                                                             "lerp_mode":  "catmullrom"
-                                                                                         },
-                                                                                 "2.4":  {
-                                                                                             "post":  {
-                                                                                                          "vector":  [
-                                                                                                                         36,
-                                                                                                                         0,
-                                                                                                                         0
-                                                                                                                     ]
-                                                                                                      },
-                                                                                             "lerp_mode":  "catmullrom"
-                                                                                         }
-                                                                             }
-                                                            },
-                                                   "arm_left":  {
-                                                                    "rotation":  {
-                                                                                     "0.0":  {
-                                                                                                 "post":  {
-                                                                                                              "vector":  [
-                                                                                                                             0,
-                                                                                                                             0,
-                                                                                                                             0
-                                                                                                                         ]
-                                                                                                          },
-                                                                                                 "lerp_mode":  "catmullrom"
-                                                                                             },
-                                                                                     "1.2":  {
-                                                                                                 "post":  {
-                                                                                                              "vector":  [
-                                                                                                                             24,
-                                                                                                                             -14,
-                                                                                                                             -16
-                                                                                                                         ]
-                                                                                                          },
-                                                                                                 "lerp_mode":  "catmullrom"
-                                                                                             },
-                                                                                     "2.4":  {
-                                                                                                 "post":  {
-                                                                                                              "vector":  [
-                                                                                                                             34,
-                                                                                                                             -18,
-                                                                                                                             -20
-                                                                                                                         ]
-                                                                                                          },
-                                                                                                 "lerp_mode":  "catmullrom"
-                                                                                             }
-                                                                                 }
-                                                                },
-                                                   "arm_right":  {
-                                                                     "rotation":  {
-                                                                                      "0.0":  {
-                                                                                                  "post":  {
-                                                                                                               "vector":  [
-                                                                                                                              0,
-                                                                                                                              0,
-                                                                                                                              0
-                                                                                                                          ]
-                                                                                                           },
-                                                                                                  "lerp_mode":  "catmullrom"
-                                                                                              },
-                                                                                      "1.2":  {
-                                                                                                  "post":  {
-                                                                                                               "vector":  [
-                                                                                                                              22,
-                                                                                                                              12,
-                                                                                                                              14
-                                                                                                                          ]
-                                                                                                           },
-                                                                                                  "lerp_mode":  "catmullrom"
-                                                                                              },
-                                                                                      "2.4":  {
-                                                                                                  "post":  {
-                                                                                                               "vector":  [
-                                                                                                                              32,
-                                                                                                                              16,
-                                                                                                                              18
-                                                                                                                          ]
-                                                                                                           },
-                                                                                                  "lerp_mode":  "catmullrom"
-                                                                                              }
-                                                                                  }
-                                                                 },
-                                                   "blue_crescent_moon":  {
-                                                                              "rotation":  {
-                                                                                               "0.0":  {
-                                                                                                           "post":  {
-                                                                                                                        "vector":  [
-                                                                                                                                       0,
-                                                                                                                                       0,
-                                                                                                                                       -2
-                                                                                                                                   ]
-                                                                                                                    },
-                                                                                                           "lerp_mode":  "catmullrom"
-                                                                                                       },
-                                                                                               "1.2":  {
-                                                                                                           "post":  {
-                                                                                                                        "vector":  [
-                                                                                                                                       -10,
-                                                                                                                                       0,
-                                                                                                                                       -12
-                                                                                                                                   ]
-                                                                                                                    },
-                                                                                                           "lerp_mode":  "catmullrom"
-                                                                                                       },
-                                                                                               "2.4":  {
-                                                                                                           "post":  {
-                                                                                                                        "vector":  [
-                                                                                                                                       -16,
-                                                                                                                                       0,
-                                                                                                                                       -18
-                                                                                                                                   ]
-                                                                                                                    },
-                                                                                                           "lerp_mode":  "catmullrom"
-                                                                                                       }
-                                                                                           },
-                                                                              "position":  {
-                                                                                               "0.0":  {
-                                                                                                           "post":  {
-                                                                                                                        "vector":  [
-                                                                                                                                       0,
-                                                                                                                                       1.5,
-                                                                                                                                       0
-                                                                                                                                   ]
-                                                                                                                    },
-                                                                                                           "lerp_mode":  "catmullrom"
-                                                                                                       },
-                                                                                               "1.2":  {
-                                                                                                           "post":  {
-                                                                                                                        "vector":  [
-                                                                                                                                       0,
-                                                                                                                                       -3.5,
-                                                                                                                                       0
-                                                                                                                                   ]
-                                                                                                                    },
-                                                                                                           "lerp_mode":  "catmullrom"
-                                                                                                       },
-                                                                                               "2.4":  {
-                                                                                                           "post":  {
-                                                                                                                        "vector":  [
-                                                                                                                                       0,
-                                                                                                                                       -5.5,
-                                                                                                                                       0
-                                                                                                                                   ]
-                                                                                                                    },
-                                                                                                           "lerp_mode":  "catmullrom"
-                                                                                                       }
-                                                                                           },
-                                                                              "scale":  {
-                                                                                            "0.0":  {
-                                                                                                        "post":  {
-                                                                                                                     "vector":  [
-                                                                                                                                    1,
-                                                                                                                                    1,
-                                                                                                                                    1
-                                                                                                                                ]
-                                                                                                                 },
-                                                                                                        "lerp_mode":  "catmullrom"
-                                                                                                    },
-                                                                                            "1.4":  {
-                                                                                                        "post":  {
-                                                                                                                     "vector":  [
-                                                                                                                                    0.85,
-                                                                                                                                    0.85,
-                                                                                                                                    0.85
-                                                                                                                                ]
-                                                                                                                 },
-                                                                                                        "lerp_mode":  "catmullrom"
-                                                                                                    },
-                                                                                            "2.4":  {
-                                                                                                        "post":  {
-                                                                                                                     "vector":  [
-                                                                                                                                    0.22,
-                                                                                                                                    0.22,
-                                                                                                                                    0.22
-                                                                                                                                ]
-                                                                                                                 },
-                                                                                                        "lerp_mode":  "catmullrom"
-                                                                                                    }
-                                                                                        }
-                                                                          },
-                                                   "magic_circle_root":  {
-                                                                             "scale":  {
-                                                                                           "0.0":  {
-                                                                                                       "post":  {
-                                                                                                                    "vector":  [
-                                                                                                                                   1.14,
-                                                                                                                                   1,
-                                                                                                                                   1.14
-                                                                                                                               ]
-                                                                                                                },
-                                                                                                       "lerp_mode":  "catmullrom"
-                                                                                                   },
-                                                                                           "2.4":  {
-                                                                                                       "post":  {
-                                                                                                                    "vector":  [
-                                                                                                                                   0.12,
-                                                                                                                                   1,
-                                                                                                                                   0.12
-                                                                                                                               ]
-                                                                                                                },
-                                                                                                       "lerp_mode":  "catmullrom"
-                                                                                                   }
-                                                                                       }
-                                                                         }
-                                               }
+                         "loop": "hold_on_last_frame",
+                         "animation_length": 3.7,
+                         "bones": {
+                           "body": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
                                  },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     -4,
+                                     0,
+                                     3
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.6": {
+                                 "post": {
+                                   "vector": [
+                                     -9,
+                                     0,
+                                     19
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.9": {
+                                 "post": {
+                                   "vector": [
+                                     -9,
+                                     0,
+                                     56
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -5,
+                                     0,
+                                     88
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.2": {
+                                 "post": {
+                                   "vector": [
+                                     -5,
+                                     0,
+                                     83
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -5,
+                                     0,
+                                     86
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             },
+                             "position": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     1.5,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     -0.6,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.6": {
+                                 "post": {
+                                   "vector": [
+                                     -2,
+                                     -4,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.9": {
+                                 "post": {
+                                   "vector": [
+                                     -5,
+                                     -9.5,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -7,
+                                     -14.2,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.2": {
+                                 "post": {
+                                   "vector": [
+                                     -7,
+                                     -13.3,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -7,
+                                     -14.2,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "lunar_scepter": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.5": {
+                                 "post": {
+                                   "vector": [
+                                     20,
+                                     -5,
+                                     -12
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.2": {
+                                 "post": {
+                                   "vector": [
+                                     15,
+                                     -16,
+                                     -23
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             },
+                             "scale": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     1,
+                                     1,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     0.94,
+                                     0.94,
+                                     0.94
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.6": {
+                                 "post": {
+                                   "vector": [
+                                     0.34,
+                                     0.34,
+                                     0.34
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.8": {
+                                 "post": {
+                                   "vector": [
+                                     0.001,
+                                     0.001,
+                                     0.001
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "celestial_aura": {
+                             "scale": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     1,
+                                     1,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     0.94,
+                                     0.94,
+                                     0.94
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.6": {
+                                 "post": {
+                                   "vector": [
+                                     0.34,
+                                     0.34,
+                                     0.34
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.8": {
+                                 "post": {
+                                   "vector": [
+                                     0.001,
+                                     0.001,
+                                     0.001
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "torso": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     -15,
+                                     0,
+                                     7
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.6": {
+                                 "post": {
+                                   "vector": [
+                                     -19,
+                                     -3,
+                                     9
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.0": {
+                                 "post": {
+                                   "vector": [
+                                     -14,
+                                     -6,
+                                     15
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -10,
+                                     -4,
+                                     17
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -12,
+                                     -2,
+                                     14
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "head": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.2": {
+                                 "post": {
+                                   "vector": [
+                                     -19,
+                                     0,
+                                     2
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.6": {
+                                 "post": {
+                                   "vector": [
+                                     -30,
+                                     6,
+                                     -8
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.9": {
+                                 "post": {
+                                   "vector": [
+                                     -18,
+                                     14,
+                                     -18
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -11,
+                                     17,
+                                     -10
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.3": {
+                                 "post": {
+                                   "vector": [
+                                     -16,
+                                     24,
+                                     -11
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "arm_left": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     -25,
+                                     -2,
+                                     -25
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.8": {
+                                 "post": {
+                                   "vector": [
+                                     -14,
+                                     11,
+                                     -58
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -24,
+                                     14,
+                                     -75
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.3": {
+                                 "post": {
+                                   "vector": [
+                                     -25,
+                                     16,
+                                     -79
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "arm_right": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     -7,
+                                     0,
+                                     10
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.7": {
+                                 "post": {
+                                   "vector": [
+                                     -21,
+                                     0,
+                                     24
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -19,
+                                     -6,
+                                     44
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.3": {
+                                 "post": {
+                                   "vector": [
+                                     -23,
+                                     -8,
+                                     43
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             },
+                             "position": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.7": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -2.6,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -2.6,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "blue_crescent_moon": {
+                             "scale": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     1,
+                                     1,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     0.94,
+                                     0.94,
+                                     0.94
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.6": {
+                                 "post": {
+                                   "vector": [
+                                     0.34,
+                                     0.34,
+                                     0.34
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.8": {
+                                 "post": {
+                                   "vector": [
+                                     0.001,
+                                     0.001,
+                                     0.001
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "magic_circle_root": {
+                             "scale": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     1,
+                                     1,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     0.94,
+                                     0.94,
+                                     0.94
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.6": {
+                                 "post": {
+                                   "vector": [
+                                     0.34,
+                                     0.34,
+                                     0.34
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.8": {
+                                 "post": {
+                                   "vector": [
+                                     0.001,
+                                     0.001,
+                                     0.001
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "gown_lap": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.5": {
+                                 "post": {
+                                   "vector": [
+                                     -12,
+                                     -6,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -57,
+                                     -18,
+                                     6
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -61,
+                                     -18,
+                                     4
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "gown_cascade_mid": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.7": {
+                                 "post": {
+                                   "vector": [
+                                     30,
+                                     4,
+                                     6
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.3": {
+                                 "post": {
+                                   "vector": [
+                                     57,
+                                     4,
+                                     6
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "gown_cascade_hem": {
+                             "position": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.7": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -5.5,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -5.5,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "skirt_drape_right": {
+                             "position": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.7": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -5,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -5,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "cloak_upper": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.8": {
+                                 "post": {
+                                   "vector": [
+                                     16,
+                                     -4,
+                                     5
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.5": {
+                                 "post": {
+                                   "vector": [
+                                     8,
+                                     -6,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "cloak_lower": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.7": {
+                                 "post": {
+                                   "vector": [
+                                     -6,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -7,
+                                     0,
+                                     -4
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "hair_back": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.8": {
+                                 "post": {
+                                   "vector": [
+                                     12,
+                                     0,
+                                     -8
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -5,
+                                     0,
+                                     -14
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             },
+                             "position": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.7": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.1": {
+                                 "post": {
+                                   "vector": [
+                                     -5,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.4": {
+                                 "post": {
+                                   "vector": [
+                                     -5,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "forearm_left": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.5": {
+                                 "post": {
+                                   "vector": [
+                                     -24,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.3": {
+                                 "post": {
+                                   "vector": [
+                                     -38,
+                                     0,
+                                     -6
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "lunar_focus_ring": {
+                             "scale": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     1,
+                                     1,
+                                     1
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.3": {
+                                 "post": {
+                                   "vector": [
+                                     0.94,
+                                     0.94,
+                                     0.94
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.6": {
+                                 "post": {
+                                   "vector": [
+                                     0.34,
+                                     0.34,
+                                     0.34
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.8": {
+                                 "post": {
+                                   "vector": [
+                                     0.001,
+                                     0.001,
+                                     0.001
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           },
+                           "forearm_right": {
+                             "rotation": {
+                               "0.0": {
+                                 "post": {
+                                   "vector": [
+                                     0,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "0.5": {
+                                 "post": {
+                                   "vector": [
+                                     -17,
+                                     0,
+                                     0
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               },
+                               "1.3": {
+                                 "post": {
+                                   "vector": [
+                                     -23,
+                                     0,
+                                     -4
+                                   ]
+                                 },
+                                 "lerp_mode": "catmullrom"
+                               }
+                             }
+                           }
+                         }
+                       },
                        "glintblade_array":  {
                                                 "animation_length":  2.3,
                                                 "bones":  {

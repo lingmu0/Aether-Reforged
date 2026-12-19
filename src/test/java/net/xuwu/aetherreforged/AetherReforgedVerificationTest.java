@@ -29,6 +29,7 @@ import net.xuwu.aetherreforged.entity.valkyrie.ValkyrieGuardEntity.GuardArchetyp
 import net.xuwu.aetherreforged.network.ModNetworking.AstralRiftTransitionPayload;
 import net.xuwu.aetherreforged.network.ModNetworking.PlayerImpulsePayload;
 import net.xuwu.aetherreforged.network.ModNetworking.SeamlessTransferPayload;
+import net.xuwu.aetherreforged.network.ModNetworking.LunarCollapsePayload;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumArenaLoader;
 import net.xuwu.aetherreforged.worldgen.structure.DungeonAltitude;
 import net.xuwu.aetherreforged.worldgen.structure.SilverAcropolisLayout;
@@ -1130,6 +1131,10 @@ public final class AetherReforgedVerificationTest {
             SeamlessTransferPayload.encode(transfer, buffer);
             assertTrue(transfer.equals(SeamlessTransferPayload.decode(buffer)) && !buffer.isReadable(),
                     "Pit transfer must preserve the signed slot origin, velocity, yaw and pitch");
+            var collapse = new LunarCollapsePayload(7, 9_876_543_210L, 3584.75, -18.125);
+            LunarCollapsePayload.encode(collapse, buffer);
+            assertTrue(collapse.equals(LunarCollapsePayload.decode(buffer)) && !buffer.isReadable(),
+                    "Mirror collapse must preserve the slot, long game clock and fractional impact position");
             for (boolean entering : List.of(true, false)) {
                 var rift = new AstralRiftTransitionPayload(entering, -24003, 157, 36123, 30);
                 var impulse = new PlayerImpulsePayload(-0.015625, 0.0625, 0.001);
@@ -1840,6 +1845,13 @@ public final class AetherReforgedVerificationTest {
                 && bakedLunaris.getBone("shard_l1").isPresent(),
                 "Astral Lunaris GeckoLib model must bake cleanly with Blue Crescent Moon, Magic Circle, Scepter, Astrolabe & 6 Crystal Pinions");
         JsonObject animsRoot = readJson(assets.resolve("animations/entity/astral_lunaris.animation.json"));
+        var death = animsRoot.getAsJsonObject("animations").getAsJsonObject("death");
+        var fall = death.getAsJsonObject("bones").getAsJsonObject("body").getAsJsonObject("rotation");
+        assertTrue("hold_on_last_frame".equals(death.get("loop").getAsString())
+                        && death.get("animation_length").getAsFloat() >= 3.6F
+                        && Math.abs(fall.getAsJsonObject("1.4").getAsJsonObject("post")
+                        .getAsJsonArray("vector").get(2).getAsFloat()) > 80,
+                "Lunaris must fall before the cracks and hold the pose until shattering");
         JsonObject anims = animsRoot.getAsJsonObject("animations");
         var parsedAnims = gson.fromJson(anims, BakedAnimations.class);
         assertTrue(parsedAnims != null && parsedAnims.animations().size() >= 30,

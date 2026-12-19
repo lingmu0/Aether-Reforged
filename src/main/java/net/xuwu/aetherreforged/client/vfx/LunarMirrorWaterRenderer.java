@@ -107,7 +107,7 @@ public final class LunarMirrorWaterRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.isPaused()) return;
         ClientLevel level = mc.level;
-        if (level == null || !LunarExpanseManager.isInLunarExpanse(level)) {
+        if (level == null || !LunarExpanseManager.isInLunarExpanse(level) || LunarFinale.isVoid(level)) {
             return;
         }
         for (FootstepRipple r : RIPPLES) {
@@ -178,7 +178,7 @@ public final class LunarMirrorWaterRenderer {
         }
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
-        if (level == null || !LunarExpanseManager.isInLunarExpanse(level)) {
+        if (level == null || !LunarExpanseManager.isInLunarExpanse(level) || LunarFinale.isVoid(level)) {
             return;
         }
         Camera camera = event.getCamera();

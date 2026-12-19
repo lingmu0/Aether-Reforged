@@ -106,7 +106,7 @@ public final class LunarShaderCompat {
         Camera camera = event.getCamera();
         Vec3 cam = camera.getPosition();
         float pt = event.getPartialTick();
-        boolean inLunar = LunarExpanseManager.isInLunarExpanse(level);
+        boolean inLunar = LunarExpanseManager.isInLunarExpanse(level) && !LunarFinale.isVoid(level);
 
         // Bind Minecraft's mainRenderTarget (color = final shaderpack scene + hand, depth = full depthtex0!)
         mc.getMainRenderTarget().bindWrite(true);
@@ -208,20 +208,24 @@ public final class LunarShaderCompat {
     }
 
     private static void captureCameraMatrices(RenderLevelStageEvent event) {
+        worldMatrices(event, CAPTURED_MODEL_VIEW, CAPTURED_PROJECTION);
+        matricesCaptured = true;
+    }
+
+    static void worldMatrices(RenderLevelStageEvent event, Matrix4f view, Matrix4f projection) {
         Camera camera = event.getCamera();
-        CAPTURED_MODEL_VIEW.set(event.getPoseStack().last().pose());
+        view.set(event.getPoseStack().last().pose());
         var look = camera.getLookVector();
-        float alignment = -(CAPTURED_MODEL_VIEW.m02() * look.x()
-                + CAPTURED_MODEL_VIEW.m12() * look.y()
-                + CAPTURED_MODEL_VIEW.m22() * look.z());
-        if (!CAPTURED_MODEL_VIEW.isFinite() || alignment < 0.995F) {
-            CAPTURED_MODEL_VIEW.rotationX(camera.getXRot() * Mth.DEG_TO_RAD)
+        float alignment = -(view.m02() * look.x()
+                + view.m12() * look.y()
+                + view.m22() * look.z());
+        if (!view.isFinite() || alignment < 0.995F) {
+            view.rotationX(camera.getXRot() * Mth.DEG_TO_RAD)
                     .rotateY((camera.getYRot() + 180.0F) * Mth.DEG_TO_RAD);
         }
-        CAPTURED_PROJECTION.set(event.getProjectionMatrix());
-        if (!CAPTURED_PROJECTION.isFinite() || CAPTURED_PROJECTION.m23() == 0.0F) {
-            CAPTURED_PROJECTION.set(RenderSystem.getProjectionMatrix());
+        projection.set(event.getProjectionMatrix());
+        if (!projection.isFinite() || projection.m23() == 0.0F) {
+            projection.set(RenderSystem.getProjectionMatrix());
         }
-        matricesCaptured = true;
     }
 }

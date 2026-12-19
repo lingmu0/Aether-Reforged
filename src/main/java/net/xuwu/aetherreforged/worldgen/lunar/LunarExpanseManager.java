@@ -5,7 +5,8 @@ import com.aetherteam.aether.block.dungeon.TreasureChestBlock;
 import com.aetherteam.aether.blockentity.TreasureChestBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -63,6 +64,9 @@ public final class LunarExpanseManager {
             Registries.DIMENSION,
             ResourceLocation.fromNamespaceAndPath(AetherReforged.MOD_ID, "lunar_expanse"));
 
+    public static final int IMPACT_TICK = 28;
+    public static final int SHATTER_TICK = 76;
+    public static final int VOID_TICK = 102;
     public static final int SLOT_SPACING = 512;
     public static final int ARENA_FLOOR_Y = 63;
     public static final int PLAYER_SPAWN_Y = 64;
@@ -259,6 +263,8 @@ public final class LunarExpanseManager {
 
         slot.built = true;
         slot.defeated = false;
+        slot.collapseStart = -1L;
+        slot.rewardsPlaced = false;
         slot.layoutVersion = ARENA_LAYOUT_VERSION;
         data.setDirty();
 
@@ -416,41 +422,52 @@ public final class LunarExpanseManager {
         }
     }
 
-    /**
-     * Called when Astral Lunaris is defeated in Lunar Expanse:
-     * Spawns the Victory Lunar Dais, Diamond Treasure Chest, and Return Rift, and unlocks the Diamond Acropolis!
-     */
-    public static void onBossDefeated(ServerLevel lunar, int slotIndex, BlockPos arenaCenter) {
+    /** Mark victory immediately so the periodic encounter check cannot spawn another boss. */
+    public static void onBossDefeated(ServerLevel lunar, int slotIndex, double x, double z) {
         if (!isInLunarExpanse(lunar)) return;
         LunarSavedData data = LunarSavedData.get(lunar);
         SlotRecord slot = data.slotsByIndex.get(slotIndex);
+        long start = lunar.getGameTime();
         if (slot != null) {
+            if (slot.defeated) return;
             slot.defeated = true;
             slot.bossUuid = null;
+            slot.collapseStart = start;
+            slot.impactX = x;
+            slot.impactZ = z;
             data.setDirty();
         }
-
-        int ox = arenaCenter.getX();
-        int oz = arenaCenter.getZ();
-        BlockState stone = ModRegistries.ASTRAL_DIAMOND_STONE.get().defaultBlockState();
-        BlockState lightStone = ModRegistries.LIGHT_ASTRAL_DIAMOND_STONE.get().defaultBlockState();
-        BlockState slab = ModRegistries.DIAMOND_SLAB.get().defaultBlockState();
-
-        // Build ceremonial Victory Lunar Dais at arena center
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dz = -3; dz <= 3; dz++) {
-                double d = Math.hypot(dx, dz);
-                if (d <= 2.3) {
-                    lunar.setBlock(new BlockPos(ox + dx, ARENA_FLOOR_Y + 1, oz + dz),
-                            (dx == 0 && dz == 0) ? lightStone : stone, Block.UPDATE_ALL);
-                } else if (d <= 3.3) {
-                    lunar.setBlock(new BlockPos(ox + dx, ARENA_FLOOR_Y + 1, oz + dz), slab, Block.UPDATE_ALL);
-                }
+        for (ServerPlayer player : lunar.players()) {
+            if (nearestSlotIndex(player.getX()) == slotIndex) {
+                ModNetworking.sendLunarCollapse(player, slotIndex, start, x, z);
             }
         }
 
-        // Place standard Aether Treasure Chest (same reward chest as Bronze/Silver/Gold dungeons), unlocked with Diamond Dungeon Key!
-        BlockPos chestPos = new BlockPos(ox, ARENA_FLOOR_Y + 2, oz);
+        // Unlock all locked blocks in the linked Aether Diamond Acropolis!
+        if (slot != null) {
+            ServerLevel source = lunar.getServer().getLevel(slot.sourceDim);
+            if (source != null) {
+                StarTrials.unlockAcropolis(source, slot.sourceRiftPos);
+            }
+        }
+    }
+
+    private static void syncCollapse(ServerPlayer player, SlotRecord slot) {
+        if (slot.defeated && slot.collapseStart >= 0) {
+            ModNetworking.sendLunarCollapse(player, slot.slotIndex, slot.collapseStart, slot.impactX, slot.impactZ);
+        }
+    }
+
+    /** Also called on a later visit if the arena unloaded during the collapse. */
+    public static void finishCollapse(ServerLevel lunar, int slotIndex) {
+        LunarSavedData data = LunarSavedData.get(lunar);
+        SlotRecord slot = data.slotsByIndex.get(slotIndex);
+        if (slot != null && (!slot.defeated || slot.collapseStart < 0 || slot.rewardsPlaced)) return;
+        int ox = slotOriginX(slotIndex);
+        BlockPos portal = new BlockPos(ox, PLAYER_SPAWN_Y, 0);
+        if (slot == null && lunar.getBlockState(portal).is(ModRegistries.LUNAR_RETURN_RIFT.get())) return;
+        lunar.setBlock(portal, ModRegistries.LUNAR_RETURN_RIFT.get().defaultBlockState(), Block.UPDATE_ALL);
+        BlockPos chestPos = portal.east(2);
         lunar.setBlock(chestPos, AetherBlocks.TREASURE_CHEST.get().defaultBlockState()
                 .setValue(TreasureChestBlock.FACING, Direction.SOUTH), Block.UPDATE_ALL);
         if (lunar.getBlockEntity(chestPos) instanceof TreasureChestBlockEntity chest) {
@@ -459,20 +476,16 @@ public final class LunarExpanseManager {
             chest.setLootTable(DiamondAcropolisStructure.DIAMOND_DUNGEON_REWARD_LOOT, lunar.random.nextLong());
         }
 
-        // Place prominent Return Rift just north of the treasure chest
-        BlockPos returnRiftPos = new BlockPos(ox, ARENA_FLOOR_Y + 2, oz - 5);
-        lunar.setBlock(returnRiftPos.below(), lightStone, Block.UPDATE_ALL);
-        lunar.setBlock(returnRiftPos, ModRegistries.LUNAR_RETURN_RIFT.get().defaultBlockState(), Block.UPDATE_ALL);
-
-        lunar.playSound(null, chestPos, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0F, 1.05F);
-        lunar.sendParticles(ParticleTypes.END_ROD, ox + 0.5, ARENA_FLOOR_Y + 3.0, oz + 0.5, 65, 2.0, 1.5, 2.0, 0.12);
-
-        // Unlock all locked blocks in the linked Aether Diamond Acropolis!
+        // Keep the key and shards within the rift's pool of light, even on a distant kill.
+        for (ItemStack drop : List.of(new ItemStack(ModRegistries.DIAMOND_DUNGEON_KEY.get()),
+                new ItemStack(ModRegistries.ASTRAL_DIAMOND_SHARD.get(), 1 + lunar.random.nextInt(2)))) {
+            ItemEntity item = new ItemEntity(lunar, ox + 1.5, PLAYER_SPAWN_Y + .3, .5, drop);
+            item.setDeltaMovement(Vec3.ZERO);
+            lunar.addFreshEntity(item);
+        }
         if (slot != null) {
-            ServerLevel source = lunar.getServer().getLevel(slot.sourceDim);
-            if (source != null) {
-                StarTrials.unlockAcropolis(source, slot.sourceRiftPos);
-            }
+            slot.rewardsPlaced = true;
+            data.setDirty();
         }
     }
 
@@ -513,6 +526,8 @@ public final class LunarExpanseManager {
         }
         slot.built = false;
         slot.defeated = false;
+        slot.collapseStart = -1L;
+        slot.rewardsPlaced = false;
         slot.needsEntityPurge = true;
         slot.bossUuid = null;
         data.setDirty();
@@ -559,7 +574,10 @@ public final class LunarExpanseManager {
                 if (pt.toLunar && isInLunarExpanse(dest)) {
                     LunarSavedData data = LunarSavedData.get(dest);
                     SlotRecord slot = data.slotsByIndex.get(pt.slotIndex);
-                    if (slot != null) reconcileEncounterEntities(dest, data, slot);
+                    if (slot != null) {
+                        reconcileEncounterEntities(dest, data, slot);
+                        syncCollapse(player, slot);
+                    }
                 }
             }
         }
@@ -572,11 +590,17 @@ public final class LunarExpanseManager {
         if (!isInLunarExpanse(player.level())) return;
 
         int slotIdx = nearestSlotIndex(player.getX());
-        if (player.tickCount % 10 == 0) {
+        if (player.tickCount == 1 || player.tickCount % 10 == 0) {
             ServerLevel lunar = player.serverLevel();
             LunarSavedData data = LunarSavedData.get(lunar);
             SlotRecord slot = data.slotsByIndex.get(slotIdx);
             if (slot != null && slot.built) {
+                if (slot.defeated && slot.collapseStart >= 0) {
+                    if (!slot.rewardsPlaced && lunar.getGameTime() - slot.collapseStart >= VOID_TICK) {
+                        finishCollapse(lunar, slotIdx);
+                    }
+                    if (player.tickCount == 1 || player.tickCount % 40 == 0) syncCollapse(player, slot);
+                }
                 if (slot.layoutVersion < ARENA_LAYOUT_VERSION) {
                     upgradeArenaToPureMirrorSea(lunar, data, slot);
                 }
@@ -623,6 +647,9 @@ public final class LunarExpanseManager {
         final BlockPos sourceRiftPos;
         boolean built;
         boolean defeated;
+        long collapseStart = -1L;
+        double impactX, impactZ;
+        boolean rewardsPlaced;
         int layoutVersion;
         boolean needsEntityPurge;
         @Nullable
@@ -702,6 +729,12 @@ public final class LunarExpanseManager {
                 UUID bId = st.hasUUID("BossUuid") ? st.getUUID("BossUuid") : null;
                 SlotRecord rec = new SlotRecord(idx, dim, pos, st.getBoolean("Built"), st.getBoolean("Defeated"),
                         st.getInt("LayoutVer"), st.getBoolean("Purge"), bId);
+                if (rec.defeated && st.contains("CollapseStart")) {
+                    rec.collapseStart = st.getLong("CollapseStart");
+                    rec.impactX = st.getDouble("ImpactX");
+                    rec.impactZ = st.getDouble("ImpactZ");
+                    rec.rewardsPlaced = st.getBoolean("RewardsPlaced");
+                }
                 data.slotsByIndex.put(idx, rec);
                 data.slotsByRift.put(rec.riftKey(), rec);
             }
@@ -728,6 +761,12 @@ public final class LunarExpanseManager {
                 st.putLong("Pos", rec.sourceRiftPos.asLong());
                 st.putBoolean("Built", rec.built);
                 st.putBoolean("Defeated", rec.defeated);
+                if (rec.defeated && rec.collapseStart >= 0) {
+                    st.putLong("CollapseStart", rec.collapseStart);
+                    st.putDouble("ImpactX", rec.impactX);
+                    st.putDouble("ImpactZ", rec.impactZ);
+                    st.putBoolean("RewardsPlaced", rec.rewardsPlaced);
+                }
                 st.putInt("LayoutVer", rec.layoutVersion);
                 st.putBoolean("Purge", rec.needsEntityPurge);
                 if (rec.bossUuid != null) {

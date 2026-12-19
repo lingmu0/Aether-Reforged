@@ -29,6 +29,9 @@ public class LunarMirrorSurfaceBlock extends Block {
     public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
         super.stepOn(level, pos, state, entity);
         if (level.isClientSide()) {
+            int slot = LunarExpanseManager.nearestSlotIndex(pos.getX());
+            BlockPos exit = new BlockPos(LunarExpanseManager.slotOriginX(slot), LunarExpanseManager.PLAYER_SPAWN_Y, 0);
+            if (level.getBlockState(exit).is(net.xuwu.aetherreforged.core.ModRegistries.LUNAR_RETURN_RIFT.get())) return;
             Vec3 v = entity.getDeltaMovement();
             double speedSq = v.x * v.x + v.z * v.z;
             RandomSource r = level.getRandom();

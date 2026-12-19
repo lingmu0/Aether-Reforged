@@ -9,6 +9,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.xuwu.aetherreforged.AetherReforged;
 import net.xuwu.aetherreforged.client.hud.ReforgedBossHud;
 import net.xuwu.aetherreforged.client.vfx.AstralRiftTransition;
+import net.xuwu.aetherreforged.client.vfx.LunarFinale;
 import net.xuwu.aetherreforged.client.vfx.SolarPortalClientHooks;
 import net.xuwu.aetherreforged.client.vfx.TelegraphRenderer;
 
@@ -21,7 +22,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetworking {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(AetherReforged.MOD_ID, "main"), () -> "2", "2"::equals, "2"::equals);
+            new ResourceLocation(AetherReforged.MOD_ID, "main"), () -> "3", "3"::equals, "3"::equals);
     private ModNetworking() {}
 
     public enum BossTheme {
@@ -237,7 +238,24 @@ public final class ModNetworking {
         }
     }
 
+    public record LunarCollapsePayload(int slot, long start, double x, double z) {
+        public static LunarCollapsePayload decode(FriendlyByteBuf buf) {
+            return new LunarCollapsePayload(buf.readInt(), buf.readLong(), buf.readDouble(), buf.readDouble());
+        }
+
+        public static void encode(LunarCollapsePayload p, FriendlyByteBuf buf) {
+            buf.writeInt(p.slot).writeLong(p.start).writeDouble(p.x).writeDouble(p.z);
+        }
+    }
+
+    public static void sendLunarCollapse(ServerPlayer player, int slot, long start, double x, double z) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new LunarCollapsePayload(slot, start, x, z));
+    }
+
     public static void registerPayloads() {
+        CHANNEL.messageBuilder(LunarCollapsePayload.class, 5, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(LunarCollapsePayload::encode).decoder(LunarCollapsePayload::decode)
+                .consumerMainThread((msg, context) -> LunarFinale.start(msg)).add();
         CHANNEL.messageBuilder(BossHudSyncPayload.class, 0, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(BossHudSyncPayload::encode).decoder(BossHudSyncPayload::decode)
                 .consumerMainThread((msg, context) -> ReforgedBossHud.applySync(msg)).add();

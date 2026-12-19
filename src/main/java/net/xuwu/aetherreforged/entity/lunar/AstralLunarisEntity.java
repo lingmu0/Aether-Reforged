@@ -1821,8 +1821,10 @@ public class AstralLunarisEntity extends RemasteredBossEntity<AstralLunarisEntit
     @Override
     protected void onDropBossRewards(DamageSource source) {
         if (!(level() instanceof ServerLevel sl)) return;
-        spawnAtLocation(new ItemStack(ModRegistries.DIAMOND_DUNGEON_KEY.get()));
-        spawnAtLocation(new ItemStack(ModRegistries.ASTRAL_DIAMOND_SHARD.get(), 1 + random.nextInt(2)));
+        if (!LunarExpanseManager.isInLunarExpanse(sl)) {
+            spawnAtLocation(new ItemStack(ModRegistries.DIAMOND_DUNGEON_KEY.get()));
+            spawnAtLocation(new ItemStack(ModRegistries.ASTRAL_DIAMOND_SHARD.get(), 1 + random.nextInt(2)));
+        }
 
         for (LunarMirageEntity m : sl.getEntitiesOfClass(LunarMirageEntity.class, getBoundingBox().inflate(48.0))) m.discard();
         for (LunarCrescentWaveEntity w : sl.getEntitiesOfClass(LunarCrescentWaveEntity.class, getBoundingBox().inflate(54.0))) w.discard();
@@ -1839,10 +1841,34 @@ public class AstralLunarisEntity extends RemasteredBossEntity<AstralLunarisEntit
         activeTwinWaves.clear();
         if (LunarExpanseManager.isInLunarExpanse(sl)) {
             int slot = lunarSlotIndex >= 0 ? lunarSlotIndex : LunarExpanseManager.nearestSlotIndex(getX());
-            BlockPos center = arenaOrigin.equals(BlockPos.ZERO)
-                    ? new BlockPos(LunarExpanseManager.slotOriginX(slot), LunarExpanseManager.PLAYER_SPAWN_Y, 0)
-                    : arenaOrigin;
-            LunarExpanseManager.onBossDefeated(sl, slot, center);
+            LunarExpanseManager.onBossDefeated(sl, slot, getX(), getZ());
+        }
+    }
+
+    @Override
+    protected void tickDeath() {
+        deathTime++;
+        setDeltaMovement(Vec3.ZERO);
+        if (!(level() instanceof ServerLevel sl)) return;
+        boolean lunar = LunarExpanseManager.isInLunarExpanse(sl);
+        if (lunar && deathTime <= 22) {
+            // Ease the hovering root down to the collision plane as the hips give way.
+            double t = deathTime / 22.0;
+            double y = Mth.lerp(t * t, getY(), LunarExpanseManager.PLAYER_SPAWN_Y);
+            setPos(getX(), y, getZ());
+        }
+        if (deathTime == 24 || deathTime == 42 || deathTime == 59) {
+            sl.playSound(null, blockPosition(), SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.HOSTILE,
+                    1.35F, 0.7F + deathTime * .012F);
+        }
+        if (deathTime == LunarExpanseManager.SHATTER_TICK) {
+            sl.playSound(null, blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.HOSTILE, 5.5F, .64F);
+            sl.playSound(null, blockPosition(), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.HOSTILE, 4F, 1.28F);
+        }
+        if (deathTime >= LunarExpanseManager.VOID_TICK && !isRemoved()) {
+            if (lunar) LunarExpanseManager.finishCollapse(sl,
+                    lunarSlotIndex >= 0 ? lunarSlotIndex : LunarExpanseManager.nearestSlotIndex(getX()));
+            remove(RemovalReason.KILLED);
         }
     }
 
