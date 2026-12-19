@@ -15,7 +15,34 @@ public final class StarTrialsTest {
         if (!value) throw new AssertionError(why);
     }
 
+    private static void verifyRiftCycle() {
+        var slot = new LunarExpanseManager.EncounterState();
+        require(!slot.closeOnReturn() && !slot.closed, "An unfinished encounter cannot seal the entrance");
+        slot.built = slot.defeated = slot.rewardsPlaced = true;
+        slot.collapseStart = 9_876_543_210L;
+        slot.impactZ = 12.5;
+        require(slot.closeOnReturn() && slot.closeOnReturn(), "All teammates must be able to return");
+        CompoundTag saved = new CompoundTag();
+        slot.saveEncounter(saved);
+        var won = new LunarExpanseManager.EncounterState();
+        won.loadEncounter(saved);
+        require(won.closed && won.defeated && won.rewardsPlaced && won.collapseStart == slot.collapseStart
+                && won.impactZ == 12.5, "Rift reopened on reload");
+        won.resetEncounter();
+        CompoundTag next = new CompoundTag();
+        won.saveEncounter(next);
+        var reset = new LunarExpanseManager.EncounterState();
+        reset.loadEncounter(next);
+        require(!reset.closed && !reset.defeated && !reset.rewardsPlaced && !reset.built && reset.collapseStart < 0
+                && reset.needsEntityPurge && reset.bossUuid == null, "Rematch retained a previous collapse");
+        saved.remove("RiftClosed");
+        var legacy = new LunarExpanseManager.EncounterState();
+        legacy.loadEncounter(saved);
+        require(!legacy.closed && legacy.rewardsPlaced, "Legacy players must be able to collect their loot");
+    }
+
     public static void verify() {
+        verifyRiftCycle();
         var aether = ResourceLocation.parse("aether:the_aether");
         var overworld = ResourceLocation.parse("minecraft:overworld");
         require(AetherTimeHelper.dayFraction(aether, 18000) == .25

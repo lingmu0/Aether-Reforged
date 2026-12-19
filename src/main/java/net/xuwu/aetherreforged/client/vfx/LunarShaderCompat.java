@@ -81,7 +81,7 @@ public final class LunarShaderCompat {
     }
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
-        if (!activeThisFrame || SolarShaderBridge.shadowPass()) {
+        if ((!activeThisFrame && !LunarFinale.isVoid(Minecraft.getInstance().level)) || SolarShaderBridge.shadowPass()) {
             return;
         }
         RenderLevelStageEvent.Stage stage = event.getStage();
@@ -106,7 +106,7 @@ public final class LunarShaderCompat {
         Camera camera = event.getCamera();
         Vec3 cam = camera.getPosition();
         float pt = event.getPartialTick();
-        boolean inLunar = LunarExpanseManager.isInLunarExpanse(level) && !LunarFinale.isVoid(level);
+        boolean inLunar = LunarExpanseManager.isInLunarExpanse(level);
 
         // Bind Minecraft's mainRenderTarget (color = final shaderpack scene + hand, depth = full depthtex0!)
         mc.getMainRenderTarget().bindWrite(true);
@@ -128,6 +128,18 @@ public final class LunarShaderCompat {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
             PoseStack identityPose = new PoseStack();
+
+            // Vanilla and shader packs use the same camera for the idle rift and
+            // its expansion. Darken the world first so the portal is never masked.
+            if (LunarFinale.isVoid(level)) {
+                Matrix4f clip = new Matrix4f(CAPTURED_PROJECTION).mul(CAPTURED_MODEL_VIEW);
+                if (clip.isFinite() && Math.abs(clip.determinant()) > 1.0e-8F) {
+                    LunarFinale.compose(level, cam, pt, clip);
+                }
+                AstralRiftBlockEntityRenderer.renderQueuedRifts(level, camera, pt, identityPose,
+                        CAPTURED_MODEL_VIEW, CAPTURED_PROJECTION);
+                return;
+            }
 
             // LAYER 1 (Lunar Expanse): Midnight Sky Dome, Milky Way, 1,140 Stars & 50/50 Colossal Full Moon
             // Rendered cleanly at depth == 1.0 (glDepthRange 1.0..1.0 + GL_LEQUAL) so shaderpacks NEVER erase the moon
@@ -219,7 +231,9 @@ public final class LunarShaderCompat {
         float alignment = -(view.m02() * look.x()
                 + view.m12() * look.y()
                 + view.m22() * look.z());
-        if (!view.isFinite() || alignment < 0.995F) {
+        // Preserve the complete world transform (including hurt shake and roll).
+        // Only reconstruct a missing camera rotation for an identity event pose.
+        if (!view.isFinite() || ((view.properties() & Matrix4f.PROPERTY_IDENTITY) != 0 && alignment < 0.995F)) {
             view.rotationX(camera.getXRot() * Mth.DEG_TO_RAD)
                     .rotateY((camera.getYRot() + 180.0F) * Mth.DEG_TO_RAD);
         }

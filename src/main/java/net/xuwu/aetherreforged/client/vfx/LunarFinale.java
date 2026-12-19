@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.xuwu.aetherreforged.AetherReforged;
@@ -55,6 +56,12 @@ public final class LunarFinale {
         return active(level) && level.getGameTime() - collapse.start() >= VOID_TICK;
     }
 
+    public static float riftAlpha(ClientLevel level, float pt) {
+        if (!isVoid(level)) return 1.0F;
+        float t = Mth.clamp((level.getGameTime() - collapse.start() - VOID_TICK + pt) / 16.0F, 0.0F, 1.0F);
+        return t * t * (3.0F - 2.0F * t);
+    }
+
     private static String source(String extension) throws IOException {
         var id = ResourceLocation.fromNamespaceAndPath(AetherReforged.MOD_ID, "shaders/lunaris/finale." + extension);
         try (var in = Minecraft.getInstance().getResourceManager().open(id)) {
@@ -65,7 +72,8 @@ public final class LunarFinale {
     public static void render(RenderLevelStageEvent event) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
-        if (!active(level) || LunarShaderCompat.isRenderingShadowPass()) return;
+        // In the void the background has to run before the regular 3D rift pass.
+        if (!active(level) || isVoid(level) || LunarShaderCompat.isRenderingShadowPass()) return;
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             LunarShaderCompat.worldMatrices(event, view, clip);
             clip.mul(view);
@@ -75,23 +83,25 @@ public final class LunarFinale {
         if (!captured || event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         captured = false;
         float pt = event.getPartialTick();
+        compose(level, event.getCamera().getPosition(), pt, clip);
+    }
+
+    static void compose(ClientLevel level, Vec3 eye, float pt, Matrix4f worldClip) {
         float age = level.getGameTime() - collapse.start() + pt;
         if (age < IMPACT_TICK) return;
-        var target = mc.getMainRenderTarget();
+        var target = Minecraft.getInstance().getMainRenderTarget();
         if (target.width < 1 || target.height < 1) return;
-        Vec3 eye = event.getCamera().getPosition();
         Vec3 impact = new Vec3(collapse.x(), PLAYER_SPAWN_Y, collapse.z()).subtract(eye);
         BlockPos exit = new BlockPos(slotOriginX(collapse.slot()), PLAYER_SPAWN_Y, 0);
         Vec3 portal = Vec3.atBottomCenterOf(exit).subtract(eye);
-        float opening = AstralRiftTransition.getWorldRiftExpansion(exit, pt);
         try {
             if (glass == null) glass = new LunarGlass(source("vsh"), source("fsh"));
             boolean shattering = age >= SHATTER_TICK && age < VOID_TICK;
             // Keep the last intact moon, water and body on the same sheet while it breaks.
             boolean capture = !shattering || !glass.hasScene();
             glass.draw(target.frameBufferId, target.getColorTextureId(), target.getDepthTextureId(),
-                    target.width, target.height, new Matrix4f(clip).invert(), impact, portal,
-                    Math.min(age, VOID_TICK + 20), (level.getGameTime() & 65535) + pt, opening, capture);
+                    target.width, target.height, new Matrix4f(worldClip).invert(), impact, portal,
+                    Math.min(age, VOID_TICK + 20), capture);
         } catch (IOException | RuntimeException ex) {
             failed = true;
             AetherReforged.LOGGER.error("Disabling the lunar mirror effect for this level", ex);
