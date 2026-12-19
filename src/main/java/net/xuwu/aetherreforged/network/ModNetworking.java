@@ -14,6 +14,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.xuwu.aetherreforged.AetherReforged;
 import net.xuwu.aetherreforged.client.hud.ReforgedBossHud;
 import net.xuwu.aetherreforged.client.vfx.AstralRiftTransition;
+import net.xuwu.aetherreforged.client.vfx.LunarFinale;
 import net.xuwu.aetherreforged.client.vfx.SolarPortalClientHooks;
 import net.xuwu.aetherreforged.client.vfx.TelegraphRenderer;
 
@@ -322,8 +323,27 @@ public final class ModNetworking {
         }
     }
 
+    public record LunarCollapsePayload(int slot, long start, double x, double z) implements CustomPacketPayload {
+        static final Type<LunarCollapsePayload> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath(AetherReforged.MOD_ID, "lunar_collapse"));
+        public static final StreamCodec<ByteBuf, LunarCollapsePayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.INT, LunarCollapsePayload::slot,
+                StreamCodec.<ByteBuf, Long>of((buf, n) -> buf.writeLong(n), ByteBuf::readLong), LunarCollapsePayload::start,
+                ByteBufCodecs.DOUBLE, LunarCollapsePayload::x, ByteBufCodecs.DOUBLE, LunarCollapsePayload::z,
+                LunarCollapsePayload::new);
+
+        @Override
+        public Type<LunarCollapsePayload> type() { return TYPE; }
+    }
+
+    public static void sendLunarCollapse(ServerPlayer player, int slot, long start, double x, double z) {
+        PacketDistributor.sendToPlayer(player, new LunarCollapsePayload(slot, start, x, z));
+    }
+
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
+        registrar.playToClient(LunarCollapsePayload.TYPE, LunarCollapsePayload.STREAM_CODEC,
+                (payload, ctx) -> ctx.enqueueWork(() -> LunarFinale.start(payload)));
         registrar.playToClient(BossHudSyncPayload.TYPE, BossHudSyncPayload.STREAM_CODEC, (payload, ctx) ->
                 ctx.enqueueWork(() -> ReforgedBossHud.applySync(payload)));
         registrar.playToClient(ArenaTelegraphPayload.TYPE, ArenaTelegraphPayload.STREAM_CODEC, (payload, ctx) ->

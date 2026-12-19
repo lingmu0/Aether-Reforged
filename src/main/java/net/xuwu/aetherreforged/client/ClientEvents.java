@@ -38,6 +38,7 @@ import net.xuwu.aetherreforged.client.renderer.ValkyrieBoomerangLanceRenderer;
 import net.xuwu.aetherreforged.client.renderer.ValkyrieGuardRenderer;
 import net.xuwu.aetherreforged.client.renderer.ValkyrieSeraphCloneRenderer;
 import net.xuwu.aetherreforged.client.vfx.AstralRiftTransition;
+import net.xuwu.aetherreforged.client.vfx.LunarFinale;
 import net.xuwu.aetherreforged.client.vfx.BlockShockwaveRenderer;
 import net.xuwu.aetherreforged.client.vfx.CataclysmLunarVfx;
 import net.xuwu.aetherreforged.client.vfx.DaylightDomeRenderer;
@@ -93,6 +94,7 @@ public final class ClientEvents {
         NeoForge.EVENT_BUS.addListener(CataclysmLunarVfx::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(LunarArenaBarrierRenderer::onRenderLevelStage);
         NeoForge.EVENT_BUS.addListener(AstralRiftBlockEntityRenderer::onRenderLevelStage);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, LunarFinale::render);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, LunarShaderCompat::onRenderFramePre);
         NeoForge.EVENT_BUS.addListener(SolarPortalRenderer::onFramePre);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, AstralRiftTransition::onRenderFramePre);
@@ -223,6 +225,7 @@ public final class ClientEvents {
     }
 
     private static void clearCombatEffects() {
+        LunarFinale.clear();
         TelegraphRenderer.clearAll();
         BlockShockwaveRenderer.clearAll();
         ValkyrieVfxRenderer.clearAll();

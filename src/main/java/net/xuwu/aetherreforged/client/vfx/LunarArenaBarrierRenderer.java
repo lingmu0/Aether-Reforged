@@ -98,7 +98,7 @@ public final class LunarArenaBarrierRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.isPaused()) return;
         ClientLevel level = mc.level;
-        if (level == null || !LunarExpanseManager.isInLunarExpanse(level)) {
+        if (level == null || !LunarExpanseManager.isInLunarExpanse(level) || LunarFinale.isVoid(level)) {
             return;
         }
 
@@ -192,7 +192,7 @@ public final class LunarArenaBarrierRenderer {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         LocalPlayer player = mc.player;
-        if (level == null || player == null || !LunarExpanseManager.isInLunarExpanse(level)) {
+        if (level == null || player == null || !LunarExpanseManager.isInLunarExpanse(level) || LunarFinale.isVoid(level)) {
             return;
         }
         float pt = event.getPartialTick().getGameTimeDeltaPartialTick(false);

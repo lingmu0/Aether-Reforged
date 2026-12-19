@@ -306,7 +306,7 @@ public final class ModRegistries {
     public static final DeferredBlock<AstralRiftBlock> LUNAR_RETURN_RIFT = BLOCKS.register("lunar_return_rift",
             () -> new AstralRiftBlock(true, BlockBehaviour.Properties.of()
                     .mapColor(MapColor.DIAMOND).noCollission().noOcclusion()
-                    .strength(-1.0F, 3600000.0F).lightLevel(s -> 15).noLootTable()));
+                    .strength(-1.0F, 3600000.0F).lightLevel(s -> 5).noLootTable()));
 
     public static final DeferredBlock<LunarMirrorSurfaceBlock> LUNAR_MIRROR_SURFACE = BLOCKS.register("lunar_mirror_surface",
             () -> new LunarMirrorSurfaceBlock(BlockBehaviour.Properties.of()

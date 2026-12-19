@@ -25,6 +25,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.xuwu.aetherreforged.AetherReforged;
 import net.xuwu.aetherreforged.client.vfx.AstralRiftTransition;
+import net.xuwu.aetherreforged.client.vfx.LunarFinale;
 import net.xuwu.aetherreforged.client.vfx.LunarShaderCompat;
 import net.xuwu.aetherreforged.worldgen.lunar.AetherTimeHelper;
 import net.xuwu.aetherreforged.worldgen.lunar.StarCircuit;
@@ -180,6 +181,8 @@ public class AstralRiftBlockEntityRenderer implements BlockEntityRenderer<Astral
     private static void renderSingleRift(ClientLevel level, BlockPos pos, boolean returnRift,
                                          Vec3 cam, float partialTick, float waveTime,
                                          PoseStack poseStack, Matrix4f modelView, Matrix4f projection) {
+        // The final pass draws the dim idle slit. Resume the regular portal for its opening animation.
+        if (returnRift && LunarFinale.isVoid(level) && !AstralRiftTransition.isActiveRift(pos)) return;
         boolean ready = returnRift || (AetherTimeHelper.isNight(level)
                 && StarTrials.view(level, pos.subtract(StarCircuit.RIFT)).open());
         boolean isActive = AstralRiftTransition.isActiveRift(pos);

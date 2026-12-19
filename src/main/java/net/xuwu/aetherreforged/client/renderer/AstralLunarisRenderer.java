@@ -227,11 +227,9 @@ public class AstralLunarisRenderer extends GeoEntityRenderer<AstralLunarisEntity
     }
 
     private static float computeDeathOpacity(AstralLunarisEntity entity, float partialTick) {
-        if (entity.deathTime <= 8) {
-            return 1.0F;
-        }
-        float t = Mth.clamp((entity.deathTime + partialTick - 8.0F) / 12.0F, 0.0F, 1.0F);
-        return 1.0F - (t * t * (3.0F - 2.0F * t));
+        float age = entity.deathTime + partialTick;
+        // Keep the body in the scene texture until the glass splits, including low-FPS captures.
+        return 1.0F - Mth.clamp((age - 84.0F) / 12.0F, 0.0F, 1.0F);
     }
 
     @Override
