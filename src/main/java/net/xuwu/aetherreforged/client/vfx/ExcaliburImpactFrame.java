@@ -99,7 +99,8 @@ public final class ExcaliburImpactFrame {
     }
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || activeTicks <= 0) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || activeTicks <= 0
+                || LunarShaderCompat.isRenderingShadowPass()) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();

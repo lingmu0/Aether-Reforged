@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "part=0": { "model": "aether_reforged:block/astral_rift" },
+    "part=1": { "model": "aether_reforged:block/astral_rift" },
+    "part=2": { "model": "aether_reforged:block/astral_rift" }
+  }
+}

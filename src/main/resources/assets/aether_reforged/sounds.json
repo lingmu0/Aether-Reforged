@@ -39,6 +39,14 @@
       }
     ]
   },
+  "music.astral_lunaris": {
+    "sounds": [
+      {
+        "name": "aether_reforged:music/astral_lunaris",
+        "stream": true
+      }
+    ]
+  },
   "queen.charge": {
     "subtitle": "subtitle.aether_reforged.queen.charge",
     "sounds": [

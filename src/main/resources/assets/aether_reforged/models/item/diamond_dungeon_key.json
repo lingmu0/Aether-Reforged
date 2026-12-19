@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "aether_reforged:item/diamond_dungeon_key"
+  }
+}

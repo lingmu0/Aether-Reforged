@@ -38,6 +38,20 @@ public final class TelegraphRenderer {
         ambientShakeHold = 2;
     }
 
+    /**
+     * Applies an additive velocity impulse directly on the local client player so sustained gravitational pulls
+     * work smoothly without overwriting sprinting or jumping momentum.
+     */
+    public static void applyPlayerImpulse(double dx, double dy, double dz) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && mc.player.isAlive() && !mc.player.isSpectator() && !mc.player.getAbilities().flying) {
+            // Ground friction (~0.546) dampens horizontal speed much faster than air drag (~0.91);
+            // scale mid-air horizontal impulse down so jumping players feel consistent pull instead of slingshotting.
+            double hScale = mc.player.onGround() ? 1.0 : 0.36;
+            mc.player.push(dx * hScale, dy, dz * hScale);
+        }
+    }
+
     public static void addTelegraph(ModNetworking.ArenaTelegraphPayload payload) {
         ModNetworking.TelegraphKind kind = ModNetworking.TelegraphKind.byId(payload.kindId());
         if (kind == ModNetworking.TelegraphKind.CAMERA_SHAKE) {
@@ -78,6 +92,29 @@ public final class TelegraphRenderer {
         }
         if (kind == ModNetworking.TelegraphKind.VALKYRIE_SLASH_ARC) {
             ValkyrieVfxRenderer.addValkyrieSlash(
+                    new Vec3(payload.x(), payload.y(), payload.z()),
+                    new Vec3(payload.endX(), payload.endY(), payload.endZ()),
+                    payload.radius(), payload.durationTicks(), payload.argbColor());
+            return;
+        }
+        if (kind == ModNetworking.TelegraphKind.GUARD_SHARDS
+                || kind == ModNetworking.TelegraphKind.GUARD_WAVE
+                || kind == ModNetworking.TelegraphKind.LUNAR_MARK
+                || kind == ModNetworking.TelegraphKind.LUNAR_WAVE
+                || kind == ModNetworking.TelegraphKind.LUNAR_RAY
+                || kind == ModNetworking.TelegraphKind.LUNAR_BITS
+                || kind == ModNetworking.TelegraphKind.LUNAR_RIFT_GATE
+                || kind == ModNetworking.TelegraphKind.LUNAR_FRACTURE_SLASH
+                || kind == ModNetworking.TelegraphKind.LUNAR_COMET_BEAM
+                || kind == ModNetworking.TelegraphKind.LUNAR_ERUPTION_PILLAR
+                || kind == ModNetworking.TelegraphKind.LUNAR_SPIRIT_AVATAR
+                || kind == ModNetworking.TelegraphKind.LUNAR_AFTERIMAGE
+                || kind == ModNetworking.TelegraphKind.LUNAR_FROST_SPIRE
+                || kind == ModNetworking.TelegraphKind.LUNAR_STAR_LIGHTNING
+                || kind == ModNetworking.TelegraphKind.LUNAR_TWIN_IMPACT
+                || kind == ModNetworking.TelegraphKind.LUNAR_ROTATING_CAGE
+                || kind == ModNetworking.TelegraphKind.LUNAR_CHECKER_GRID) {
+            CataclysmLunarVfx.add(kind,
                     new Vec3(payload.x(), payload.y(), payload.z()),
                     new Vec3(payload.endX(), payload.endY(), payload.endZ()),
                     payload.radius(), payload.durationTicks(), payload.argbColor());
@@ -140,7 +177,8 @@ public final class TelegraphRenderer {
     }
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || TELEGRAPHS.isEmpty()) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || TELEGRAPHS.isEmpty()
+                || LunarShaderCompat.isRenderingShadowPass()) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();

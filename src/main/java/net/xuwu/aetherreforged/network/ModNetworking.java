@@ -13,6 +13,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.xuwu.aetherreforged.AetherReforged;
 import net.xuwu.aetherreforged.client.hud.ReforgedBossHud;
+import net.xuwu.aetherreforged.client.vfx.AstralRiftTransition;
 import net.xuwu.aetherreforged.client.vfx.SolarPortalClientHooks;
 import net.xuwu.aetherreforged.client.vfx.TelegraphRenderer;
 
@@ -25,7 +26,8 @@ public final class ModNetworking {
         BRONZE(0),
         SILVER(1),
         GOLD(2),
-        SOLAR_SERVANT(3);
+        SOLAR_SERVANT(3),
+        DIAMOND(4);
 
         private final int id;
 
@@ -42,6 +44,7 @@ public final class ModNetworking {
                 case 1 -> SILVER;
                 case 2 -> GOLD;
                 case 3 -> SOLAR_SERVANT;
+                case 4 -> DIAMOND;
                 default -> BRONZE;
             };
         }
@@ -58,7 +61,13 @@ public final class ModNetworking {
         EXCALIBUR_SLASH(7),
         CROSS_SANCTUM_GRID(8),
         VALKYRIE_SLASH_ARC(9),
-        SOLAR_MARK(10), SOLAR_WAVE(11), SOLAR_RAY(12), SOLAR_BITS(13);
+        SOLAR_MARK(10), SOLAR_WAVE(11), SOLAR_RAY(12), SOLAR_BITS(13),
+        LUNAR_MARK(14), LUNAR_WAVE(15), LUNAR_RAY(16), LUNAR_BITS(17),
+        LUNAR_RIFT_GATE(18), LUNAR_FRACTURE_SLASH(19), LUNAR_COMET_BEAM(20),
+        LUNAR_ERUPTION_PILLAR(21), LUNAR_SPIRIT_AVATAR(22), LUNAR_AFTERIMAGE(23),
+        LUNAR_FROST_SPIRE(24), LUNAR_STAR_LIGHTNING(25), LUNAR_TWIN_IMPACT(26),
+        LUNAR_ROTATING_CAGE(27), LUNAR_CHECKER_GRID(28),
+        GUARD_SHARDS(29), GUARD_WAVE(30);
 
         private final int id;
 
@@ -235,6 +244,84 @@ public final class ModNetworking {
         }
     }
 
+    /**
+     * Triggers the seamless 3D-to-fullscreen Astral Rift Expansion transition on the client
+     * directly from the clicked entrance/return portal's exact world position.
+     */
+    public record AstralRiftTransitionPayload(
+            boolean toLunar,
+            int riftX,
+            int riftY,
+            int riftZ,
+            int openTicks
+    ) implements CustomPacketPayload {
+        public static final Type<AstralRiftTransitionPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(AetherReforged.MOD_ID, "astral_rift_transition"));
+
+        public static final StreamCodec<ByteBuf, AstralRiftTransitionPayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public AstralRiftTransitionPayload decode(ByteBuf buf) {
+                return new AstralRiftTransitionPayload(
+                        ByteBufCodecs.BOOL.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf)
+                );
+            }
+
+            @Override
+            public void encode(ByteBuf buf, AstralRiftTransitionPayload p) {
+                ByteBufCodecs.BOOL.encode(buf, p.toLunar);
+                ByteBufCodecs.VAR_INT.encode(buf, p.riftX);
+                ByteBufCodecs.VAR_INT.encode(buf, p.riftY);
+                ByteBufCodecs.VAR_INT.encode(buf, p.riftZ);
+                ByteBufCodecs.VAR_INT.encode(buf, p.openTicks);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Sends an additive velocity impulse directly to a client player (e.g., gravitational pull from Lunar skills)
+     * so player movement stays responsive and jumping/sprinting are never wiped by server motion snapshots.
+     */
+    public record PlayerImpulsePayload(
+            double dx,
+            double dy,
+            double dz
+    ) implements CustomPacketPayload {
+        public static final Type<PlayerImpulsePayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(AetherReforged.MOD_ID, "player_impulse"));
+
+        public static final StreamCodec<ByteBuf, PlayerImpulsePayload> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public PlayerImpulsePayload decode(ByteBuf buf) {
+                return new PlayerImpulsePayload(
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf)
+                );
+            }
+
+            @Override
+            public void encode(ByteBuf buf, PlayerImpulsePayload p) {
+                ByteBufCodecs.DOUBLE.encode(buf, p.dx);
+                ByteBufCodecs.DOUBLE.encode(buf, p.dy);
+                ByteBufCodecs.DOUBLE.encode(buf, p.dz);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToClient(BossHudSyncPayload.TYPE, BossHudSyncPayload.STREAM_CODEC, (payload, ctx) ->
@@ -244,6 +331,19 @@ public final class ModNetworking {
         // The registrar dispatches on the main thread in packet order, before the following respawn.
         registrar.playToClient(SeamlessTransferPayload.TYPE, SeamlessTransferPayload.STREAM_CODEC, (payload, ctx) ->
                 SolarPortalClientHooks.onSeamlessTransferPacket(payload));
+        registrar.playToClient(AstralRiftTransitionPayload.TYPE, AstralRiftTransitionPayload.STREAM_CODEC, (payload, ctx) ->
+                ctx.enqueueWork(() -> AstralRiftTransition.onPacket(payload)));
+        registrar.playToClient(PlayerImpulsePayload.TYPE, PlayerImpulsePayload.STREAM_CODEC, (payload, ctx) ->
+                ctx.enqueueWork(() -> TelegraphRenderer.applyPlayerImpulse(payload.dx(), payload.dy(), payload.dz())));
+    }
+
+    public static void sendPlayerImpulse(ServerPlayer player, double dx, double dy, double dz) {
+        PacketDistributor.sendToPlayer(player, new PlayerImpulsePayload(dx, dy, dz));
+    }
+
+    public static void sendAstralRiftTransition(ServerPlayer player, boolean toLunar, net.minecraft.core.BlockPos riftPos, int openTicks) {
+        PacketDistributor.sendToPlayer(player, new AstralRiftTransitionPayload(
+                toLunar, riftPos.getX(), riftPos.getY(), riftPos.getZ(), openTicks));
     }
 
     public static void sendSeamlessTransfer(ServerPlayer player, int originX, int originZ, Vec3 vel, float yaw, float pitch) {
@@ -264,7 +364,7 @@ public final class ModNetworking {
         ArenaTelegraphPayload payload = new ArenaTelegraphPayload(
                 kind.id(), start.x, start.y, start.z, end.x, end.y, end.z, radius, durationTicks, argbColor
         );
-        PacketDistributor.sendToPlayersNear(level, null, start.x, start.y, start.z, 72.0, payload);
+        PacketDistributor.sendToPlayersNear(level, null, start.x, start.y, start.z, 112.0, payload);
     }
 
     public static void broadcastCameraShake(ServerLevel level, Vec3 origin, float intensity, int durationTicks) {

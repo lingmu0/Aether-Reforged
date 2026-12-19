@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "aether_reforged:block/star_mirror_top",
+    "bottom": "aether_reforged:block/star_mirror_top",
+    "side": "aether_reforged:block/star_mirror_side"
+  }
+}

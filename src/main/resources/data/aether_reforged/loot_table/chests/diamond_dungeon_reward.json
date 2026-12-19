@@ -1,0 +1,164 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "aether_reforged:astral_diamond_shard",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "min": 2,
+                "max": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": {
+        "min": 2,
+        "max": 3
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "aether:phoenix_helmet",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:phoenix_chestplate",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:phoenix_leggings",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:phoenix_boots",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:valkyrie_lance",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:vampire_blade",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:holy_sword",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:lightning_sword",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:regeneration_stone",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:life_shard",
+          "weight": 6,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "min": 1,
+                "max": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": {
+        "min": 4,
+        "max": 6
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:diamond",
+          "weight": 10,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "min": 4,
+                "max": 10
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:netherite_scrap",
+          "weight": 4,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "min": 1,
+                "max": 2
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:enchanted_gravitite",
+          "weight": 9,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "min": 2,
+                "max": 5
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether:golden_gummy_swet",
+          "weight": 7,
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "min": 2,
+                "max": 5
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether_reforged:rematch_token",
+          "weight": 5
+        },
+        {
+          "type": "minecraft:item",
+          "name": "aether_reforged:seraph_whistle",
+          "weight": 2
+        }
+      ]
+    }
+  ]
+}

@@ -13,6 +13,8 @@ import net.xuwu.aetherreforged.core.AetherReforgedConfig;
 import net.xuwu.aetherreforged.core.ModRegistries;
 import net.xuwu.aetherreforged.network.ModNetworking;
 import net.xuwu.aetherreforged.worldgen.arena.ArenaProtectionEvents;
+import net.xuwu.aetherreforged.worldgen.lunar.DaylightDomeManager;
+import net.xuwu.aetherreforged.worldgen.lunar.LunarExpanseManager;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumManager;
 import org.slf4j.Logger;
 
@@ -34,6 +36,9 @@ public final class AetherReforged {
         NeoForge.EVENT_BUS.register(net.xuwu.aetherreforged.combat.BossCombatEvents.class);
         NeoForge.EVENT_BUS.register(ArenaProtectionEvents.class);
         NeoForge.EVENT_BUS.register(SolarSanctumManager.class);
+        NeoForge.EVENT_BUS.register(LunarExpanseManager.class);
+        NeoForge.EVENT_BUS.register(DaylightDomeManager.class);
+        NeoForge.EVENT_BUS.register(net.xuwu.aetherreforged.worldgen.lunar.StarTrials.class);
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
             ClientEvents.init(modEventBus);

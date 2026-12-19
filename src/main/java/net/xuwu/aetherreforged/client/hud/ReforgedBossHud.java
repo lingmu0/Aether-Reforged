@@ -33,6 +33,8 @@ public final class ReforgedBossHud {
 
     private static final ResourceLocation SOLAR_BAR_TEX =
             ResourceLocation.fromNamespaceAndPath(AetherReforged.MOD_ID, "textures/gui/solar_boss_bar.png");
+    private static final ResourceLocation DIAMOND_BAR_TEX =
+            ResourceLocation.fromNamespaceAndPath(AetherReforged.MOD_ID, "textures/gui/diamond_boss_bar.png");
     private static final int TEX_W = 256;
     private static final int TEX_H = 128;
 
@@ -113,6 +115,7 @@ public final class ReforgedBossHud {
             case BRONZE -> SLIDER_BAR_TEX;
             case SILVER -> VALKYRIE_BAR_TEX;
             case GOLD, SOLAR_SERVANT -> SOLAR_BAR_TEX;
+            case DIAMOND -> DIAMOND_BAR_TEX;
         };
 
         RenderSystem.enableBlend();
@@ -137,7 +140,7 @@ public final class ReforgedBossHud {
             if (width > 0 && (!staggered || (gameTime / 4L) % 2L == 0L)) {
                 g.blit(barTex, frameX + 74, frameY + 17, 74, staggered ? 70 : 74, width, 2, TEX_W, TEX_H);
             }
-        } else if (theme != ModNetworking.BossTheme.BRONZE) {
+        } else if (theme != ModNetworking.BossTheme.BRONZE && theme != ModNetworking.BossTheme.DIAMOND) {
             boolean invulnerable = boss != null && "hud.aether_reforged.solar_shield_invuln".equals(boss.secondaryLabelKey());
             int postureFrameX = frameX + POSTURE_FRAME_U;
             int postureFrameY = frameY + POSTURE_OFFSET_Y;
@@ -167,6 +170,8 @@ public final class ReforgedBossHud {
         int textColor;
         if (theme == ModNetworking.BossTheme.BRONZE) {
             textColor = phase2 ? 0xFFFFB8AA : 0xFFD8F4FF;
+        } else if (theme == ModNetworking.BossTheme.DIAMOND) {
+            textColor = phase2 ? 0xFFE6C8FF : 0xFFD8F6FF;
         } else {
             textColor = phase2 ? 0xFFFFF3B8 : 0xFFF2F6FF;
         }
@@ -185,6 +190,7 @@ public final class ReforgedBossHud {
                 case "entity.aether_reforged.legendary_sun_spirit.phase1",
                         "entity.aether_reforged.legendary_sun_spirit.phase2" -> ModNetworking.BossTheme.GOLD;
                 case "entity.aether_reforged.remastered_sun_spirit" -> ModNetworking.BossTheme.SOLAR_SERVANT;
+                case "entity.aether_reforged.astral_lunaris.bossbar" -> ModNetworking.BossTheme.DIAMOND;
                 default -> null;
             };
         }

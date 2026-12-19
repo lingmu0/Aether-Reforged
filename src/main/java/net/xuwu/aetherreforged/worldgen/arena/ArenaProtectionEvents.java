@@ -22,6 +22,8 @@ import net.xuwu.aetherreforged.core.ModRegistries;
 import net.xuwu.aetherreforged.entity.slider.RemasteredSliderEntity;
 import net.xuwu.aetherreforged.entity.sunspirit.RemasteredSunSpiritEntity;
 import net.xuwu.aetherreforged.entity.valkyrie.RemasteredValkyrieQueenEntity;
+import net.xuwu.aetherreforged.worldgen.lunar.DaylightDomeManager;
+import net.xuwu.aetherreforged.worldgen.lunar.LunarExpanseManager;
 import net.xuwu.aetherreforged.worldgen.sanctum.SolarSanctumManager;
 
 import java.util.ArrayList;
@@ -43,7 +45,10 @@ public final class ArenaProtectionEvents {
         if (player == null || player.isCreative() || !(event.getLevel() instanceof Level level) || level.isClientSide()) {
             return;
         }
-        if (SolarSanctumManager.isInSolarSanctum(level) || isProtectedFromBreaking(level, event.getPos())) {
+        if (SolarSanctumManager.isInSolarSanctum(level)
+                || LunarExpanseManager.isInLunarExpanse(level)
+                || DaylightDomeManager.isInsideActiveDaytimeDome(level, event.getPos())
+                || isProtectedFromBreaking(level, event.getPos())) {
             event.setCanceled(true);
             player.displayClientMessage(Component.translatable("message.aether_reforged.arena_protected"), true);
         }
@@ -58,7 +63,7 @@ public final class ArenaProtectionEvents {
         if (level.isClientSide()) {
             return;
         }
-        if (SolarSanctumManager.isInSolarSanctum(level)) {
+        if (SolarSanctumManager.isInSolarSanctum(level) || LunarExpanseManager.isInLunarExpanse(level)) {
             event.getAffectedBlocks().clear();
             return;
         }
@@ -77,7 +82,10 @@ public final class ArenaProtectionEvents {
         if (!(event.getLevel() instanceof Level level) || level.isClientSide()) {
             return;
         }
-        if (SolarSanctumManager.isInSolarSanctum(level) || isProtectedByActiveBoss(level, event.getPos())) {
+        if (SolarSanctumManager.isInSolarSanctum(level)
+                || LunarExpanseManager.isInLunarExpanse(level)
+                || DaylightDomeManager.isInsideActiveDaytimeDome(level, event.getPos())
+                || isProtectedByActiveBoss(level, event.getPos())) {
             event.setCanceled(true);
             player.displayClientMessage(Component.translatable("message.aether_reforged.arena_protected"), true);
         }

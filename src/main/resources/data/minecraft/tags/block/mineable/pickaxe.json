@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "aether_reforged:astral_diamond_stone",
+    "aether_reforged:light_astral_diamond_stone",
+    "aether_reforged:diamond_pillar",
+    "aether_reforged:diamond_pillar_top",
+    "aether_reforged:diamond_stairs",
+    "aether_reforged:diamond_slab",
+    "aether_reforged:diamond_wall"
+  ]
+}

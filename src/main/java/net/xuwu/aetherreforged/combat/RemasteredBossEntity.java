@@ -624,7 +624,7 @@ public abstract class RemasteredBossEntity<T extends RemasteredBossEntity<T>>
     public ResourceLocation getBossBarTexture() {
         return switch (getBossTheme()) {
             case BRONZE -> ResourceLocation.fromNamespaceAndPath("aether", "boss_bar/slider");
-            case SILVER -> ResourceLocation.fromNamespaceAndPath("aether", "boss_bar/valkyrie_queen");
+            case SILVER, DIAMOND -> ResourceLocation.fromNamespaceAndPath("aether", "boss_bar/valkyrie_queen");
             case GOLD, SOLAR_SERVANT -> ResourceLocation.fromNamespaceAndPath("aether", "boss_bar/sun_spirit");
         };
     }
@@ -633,7 +633,7 @@ public abstract class RemasteredBossEntity<T extends RemasteredBossEntity<T>>
     public ResourceLocation getBossBarBackgroundTexture() {
         return switch (getBossTheme()) {
             case BRONZE -> ResourceLocation.fromNamespaceAndPath("aether", "boss_bar/slider_background");
-            case SILVER -> ResourceLocation.fromNamespaceAndPath("aether", "boss_bar/valkyrie_queen_background");
+            case SILVER, DIAMOND -> ResourceLocation.fromNamespaceAndPath("aether", "boss_bar/valkyrie_queen_background");
             case GOLD, SOLAR_SERVANT -> ResourceLocation.fromNamespaceAndPath("aether", "boss_bar/sun_spirit_background");
         };
     }

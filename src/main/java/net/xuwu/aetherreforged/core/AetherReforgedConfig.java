@@ -13,7 +13,7 @@ public final class AetherReforgedConfig {
     public static final ModConfigSpec.IntValue QUEEN_BUFF_TICKS, QUEEN_MAX_STACKS;
     public static final ModConfigSpec.DoubleValue QUEEN_HEAL_PER_STACK, QUEEN_EXCALIBUR_RATIO;
     public static final QueenPosture QUEEN_POSTURE;
-    public static final Protection SLIDER, QUEEN, SUN;
+    public static final Protection SLIDER, QUEEN, SUN, DIAMOND;
 
     public static final class QueenPosture {
         public final ModConfigSpec.DoubleValue maxPosture;
@@ -158,6 +158,7 @@ public final class AetherReforgedConfig {
         SLIDER = new Protection(builder, "slider", 25, 20, 0.03, 16);
         QUEEN = new Protection(builder, "queen", 30, 24, 0.04, 20);
         SUN = new Protection(builder, "sunSpirit", 40, 32, 0.05, 0);
+        DIAMOND = new Protection(builder, "diamond", 45, 36, 0.05, 0);
         VALKYRIE_MEDALS_REQUIRED = builder
                 .comment("Victory Medals required to challenge the Remastered Valkyrie Queen.")
                 .defineInRange("valkyrieMedalsRequired", 10, 1, 10);

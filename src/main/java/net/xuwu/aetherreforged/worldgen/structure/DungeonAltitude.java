@@ -57,4 +57,27 @@ public final class DungeonAltitude {
         }
         return Math.max(safeMin, Math.min(safeMax, y));
     }
+
+    public static boolean isOpenSkyFootprint(int minBuildY, int[] sampledHeights) {
+        int threshold = minBuildY + 4;
+        for (int h : sampledHeights) {
+            if (h > threshold) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Diamond Dungeon (Floating Acropolis City) vertical bounds relative to origin: [-24 .. +64], dome apex +70
+    public static final int DIAMOND_BOTTOM_MARGIN = 34;
+    public static final int DIAMOND_TOP_MARGIN = 72;
+
+    public static int pickDiamondY(int minBuildY, int maxBuildY, RandomSource random) {
+        int low = Math.max(minBuildY + DIAMOND_BOTTOM_MARGIN, 130);
+        int high = Math.min(maxBuildY - DIAMOND_TOP_MARGIN, 168);
+        if (high <= low) {
+            return Math.min(maxBuildY - DIAMOND_TOP_MARGIN, Math.max(minBuildY + DIAMOND_BOTTOM_MARGIN, 140));
+        }
+        return low + random.nextInt(high - low + 1);
+    }
 }

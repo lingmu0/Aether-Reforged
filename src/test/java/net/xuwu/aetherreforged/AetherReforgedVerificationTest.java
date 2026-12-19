@@ -82,6 +82,7 @@ public final class AetherReforgedVerificationTest {
         net.xuwu.aetherreforged.client.vfx.ExcaliburIgnitionTest.verify();
         testBossActionController();
         testAssetAndStructureIntegrity();
+        net.xuwu.aetherreforged.entity.lunar.StarGuardianTest.verify();
         verifyDungeonHeightsAndExpandedSilverHall();
         verifySolarArmillary();
         verifySeamlessTransferCodec();
@@ -408,6 +409,7 @@ public final class AetherReforgedVerificationTest {
         verifyValkyrieGuardAssets(assets);
         verifyCuriosTooltipsAndPatchouli(res, assets);
         verifySilverLockSunVfxAndShieldFixes(res, assets);
+        verifyDiamondDungeonAndCrossLaser(res, assets);
         verifyQueenPoses(assets);
 
         // 2. Validate Valkyrie Queen & Sun Spirit Geo + Animation parity + Texture + Glowmask files
@@ -1749,6 +1751,181 @@ public final class AetherReforgedVerificationTest {
                 "LegendarySunSpiritEntity must not gate Solar Shield damage behind lastShieldChipTick/Long.MIN_VALUE overflow");
         assertTrue(legendarySrc.contains("Math.max(25.0F, Math.min(130.0F, amount * 9.0F))"),
                 "LegendarySunSpiritEntity must allow every non-fire melee/ranged hit to chip Solar Shield");
+    }
+
+    private static void verifyDiamondDungeonAndCrossLaser(Path res, Path assets) throws Exception {
+        // 1. Sun Spirit Skill 20/21 Yellow Cross Laser taller version restored (both visual height & hitbox!)
+        assertTrue(SolarAltar.CROSS_HEIGHT == 4.0F && SolarAltar.CROSS_RADIUS == 1.2F,
+                "Sun Spirit Skill 20/21 yellow cross laser must be restored to height=4.0, radius=1.2");
+        Vec3 crossAxis = new Vec3(1.0, 0.0, 0.0);
+        assertTrue(SolarAltar.touchesWall(new Vec3(12.0, 3.6, 0.9), crossAxis, SolarAltar.CROSS_REACH,
+                        SolarAltar.CROSS_HEIGHT, SolarAltar.CROSS_RADIUS),
+                "Restored taller yellow cross laser must hit up to y=4.0 and lateral radius=1.2");
+        assertTrue(!SolarAltar.touchesWall(new Vec3(12.0, 4.3, 0.0), crossAxis, SolarAltar.CROSS_REACH,
+                        SolarAltar.CROSS_HEIGHT, SolarAltar.CROSS_RADIUS),
+                "Above CROSS_HEIGHT=4.0 must not hit");
+
+        DiamondCityPlanTest.verify();
+
+        // 2. Diamond Dungeon night-only logic, open-sky void filter, city height bounds, & colossal city Daylight Dome math
+        assertTrue(!net.xuwu.aetherreforged.worldgen.lunar.AetherTimeHelper.isNightFraction(0.25), "Noon must be daytime");
+        assertTrue(net.xuwu.aetherreforged.worldgen.lunar.AetherTimeHelper.isNightFraction(0.75), "Midnight must be nighttime");
+        assertTrue(DungeonAltitude.isOpenSkyFootprint(0, new int[]{0, 1, 2, 0}),
+                "Pure void footprint must pass open-sky filter");
+        assertTrue(!DungeonAltitude.isOpenSkyFootprint(0, new int[]{0, 0, 72, 0}),
+                "Footprint overlapping an Aether floating island must be rejected");
+        RandomSource rng = RandomSource.create(12345L);
+        for (int i = 0; i < 200; i++) {
+            int y = DungeonAltitude.pickDiamondY(0, 256, rng);
+            assertTrue(y - 26 >= 0 && y + 66 < 256 && y + 70 < 256,
+                    "Floating Acropolis city & dome must fit cleanly inside Aether 0..256 height limit, got y=" + y);
+        }
+        BlockPos domeCenter = new BlockPos(0, 14, -2);
+        assertTrue(net.xuwu.aetherreforged.worldgen.lunar.DaylightDomeManager.isInsideDome(domeCenter, 0.5, 14.0, -2.0),
+                "City center must lie inside colossal Daylight Dome");
+        assertTrue(net.xuwu.aetherreforged.worldgen.lunar.DaylightDomeManager.isInsideDome(domeCenter, 0.5, 30.0, 64.0),
+                "Parthenon Sanctuary Astral Rift must lie inside colossal Daylight Dome");
+        assertTrue(net.xuwu.aetherreforged.worldgen.lunar.DaylightDomeManager.isInsideDome(domeCenter, 0.5, 1.0, -88.0),
+                "South Propylaea Gatehouse must lie inside colossal Daylight Dome");
+        assertTrue(!net.xuwu.aetherreforged.worldgen.lunar.DaylightDomeManager.isInsideDome(domeCenter, 112.0, 14.0, 0.0),
+                "Point beyond city dome perimeter must lie outside");
+        Vec3 pushed = net.xuwu.aetherreforged.worldgen.lunar.DaylightDomeManager.pushOutOfDome(domeCenter, 20.0, 16.0, -40.0);
+        assertTrue(!net.xuwu.aetherreforged.worldgen.lunar.DaylightDomeManager.isInsideDome(domeCenter, pushed.x, pushed.y, pushed.z),
+                "pushOutOfDome must expel trespassers strictly outside the dome shell");
+
+        for (String texRel : List.of(
+                "textures/block/astral_diamond_stone.png",
+                "textures/block/light_astral_diamond_stone.png",
+                "textures/block/diamond_pillar.png",
+                "textures/block/diamond_pillar_end.png",
+                "textures/block/diamond_pillar_top_side.png",
+                "textures/block/celestial_crystal_glass.png",
+                "textures/item/diamond_dungeon_key.png")) {
+            BufferedImage img = ImageIO.read(assets.resolve(texRel).toFile());
+            assertTrue(img != null && img.getWidth() == 16 && img.getHeight() == 16,
+                    "Authentic Aether-style diamond texture must be 16x16: " + texRel);
+        }
+
+        // 3. Dimension, Structure, Loot Tables, Blockstates, Models, Lang
+        JsonObject lunarDim = readJson(res.resolve("data/aether_reforged/dimension/lunar_expanse.json"));
+        assertTrue("aether_reforged:lunar_expanse".equals(lunarDim.get("type").getAsString()), "lunar_expanse dimension type");
+        JsonObject lunarType = readJson(res.resolve("data/aether_reforged/dimension_type/lunar_expanse.json"));
+        assertTrue("aether_reforged:lunar_expanse".equals(lunarType.get("effects").getAsString())
+                && lunarType.get("fixed_time").getAsInt() == 18000, "lunar_expanse sky effects & fixed midnight");
+        readJson(res.resolve("data/aether_reforged/worldgen/structure/diamond_acropolis.json"));
+        readJson(res.resolve("data/aether_reforged/worldgen/structure_set/diamond_acropolis.json"));
+        readJson(res.resolve("data/aether_reforged/loot_table/chests/diamond_dungeon.json"));
+        readJson(res.resolve("data/aether_reforged/loot_table/chests/diamond_dungeon_reward.json"));
+
+        JsonObject zh = readJson(assets.resolve("lang/zh_cn.json"));
+        JsonObject en = readJson(assets.resolve("lang/en_us.json"));
+        for (String b : List.of(
+                "astral_diamond_stone", "locked_astral_diamond_stone",
+                "light_astral_diamond_stone", "locked_light_astral_diamond_stone",
+                "diamond_pillar", "locked_diamond_pillar",
+                "diamond_pillar_top", "locked_diamond_pillar_top",
+                "diamond_stairs", "locked_diamond_stairs",
+                "diamond_slab", "locked_diamond_slab",
+                "diamond_wall", "locked_diamond_wall",
+                "celestial_crystal_glass", "locked_celestial_crystal_glass",
+                "daylight_barrier", "astral_rift", "lunar_return_rift",
+                "lunar_mirror_surface")) {
+            readJson(assets.resolve("blockstates/" + b + ".json"));
+            assertTrue(zh.has("block.aether_reforged." + b) && en.has("block.aether_reforged." + b),
+                    "Missing bilingual lang for block " + b);
+        }
+        assertTrue(zh.has("aether_reforged.diamond_treasure_chest_locked")
+                && en.has("aether_reforged.diamond_treasure_chest_locked"),
+                "Missing bilingual locked Aether TreasureChest message for diamond dungeon key");
+
+        // 4. Astral Lunaris GeckoLib model (MC Blue Crescent Moon + Grand Magic Circle + Seated Gown), Plan A animations, 256x256 textures, HUD, Full Moon
+        JsonObject geo = readJson(assets.resolve("geo/entity/astral_lunaris.geo.json"));
+        assertTrue(geo.getAsJsonArray("minecraft:geometry").size() == 1, "astral_lunaris.geo.json valid");
+        var gson = KeyFramesAdapter.GEO_GSON;
+        var rawLunaris = gson.fromJson(geo, Model.class);
+        var bakedLunaris = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(rawLunaris));
+        assertTrue(bakedLunaris.topLevelBones().size() >= 1
+                && bakedLunaris.getBone("blue_crescent_moon").isPresent()
+                && bakedLunaris.getBone("lunar_magic_circle").isPresent()
+                && bakedLunaris.getBone("lunar_scepter").isPresent()
+                && bakedLunaris.getBone("astrolabe_outer").isPresent()
+                && bakedLunaris.getBone("shard_l1").isPresent(),
+                "Astral Lunaris GeckoLib model must bake cleanly with Blue Crescent Moon, Magic Circle, Scepter, Astrolabe & 6 Crystal Pinions");
+        JsonObject animsRoot = readJson(assets.resolve("animations/entity/astral_lunaris.animation.json"));
+        JsonObject anims = animsRoot.getAsJsonObject("animations");
+        var parsedAnims = gson.fromJson(anims, BakedAnimations.class);
+        assertTrue(parsedAnims != null && parsedAnims.animations().size() >= 30,
+                "Astral Lunaris Cataclysm/Rennala GeckoLib animations must deserialize cleanly");
+        for (String clip : List.of(
+                "ambient_p1", "ambient_p2", "idle", "move", "idle_p2", "move_p2",
+                "pinion_volley", "pinion_volley_p2", "crescent_wave", "crescent_wave_p2",
+                "tidal_pulse", "tidal_pulse_p2",
+                "lunar_mirage", "lunar_mirage_p2",
+                "glintblade_array", "glintblade_array_p2",
+                "starfall_comet_rain", "starfall_comet_rain_p2",
+                "rift_dodge",
+                "comet_azur", "rift_gate_barrage", "catalyst_array",
+                "rift_triple_echo", "lunar_spirit_summon",
+                "crescent_chakram", "astral_cage",
+                "total_eclipse", "phase_transition", "staggered", "death")) {
+            assertTrue(anims.has(clip), "Missing Astral Lunaris animation clip: " + clip);
+        }
+        BufferedImage bossTex = ImageIO.read(assets.resolve("textures/entity/astral_lunaris.png").toFile());
+        BufferedImage bossGlow = ImageIO.read(assets.resolve("textures/entity/astral_lunaris_glowmask.png").toFile());
+        BufferedImage bossTexP2 = ImageIO.read(assets.resolve("textures/entity/astral_lunaris_p2.png").toFile());
+        BufferedImage bossGlowP2 = ImageIO.read(assets.resolve("textures/entity/astral_lunaris_p2_glowmask.png").toFile());
+        assertTrue(bossTex.getWidth() == 256 && bossTex.getHeight() == 256
+                && bossGlow.getWidth() == 256 && bossGlow.getHeight() == 256
+                && bossTexP2.getWidth() == 256 && bossTexP2.getHeight() == 256
+                && bossGlowP2.getWidth() == 256 && bossGlowP2.getHeight() == 256,
+                "Astral Lunaris P1 & P2 256x256 textures");
+        int glowPx = 0;
+        for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) if ((bossGlow.getRGB(x, y) >>> 24) > 0) glowPx++;
+        assertTrue(glowPx > 300, "Astral Lunaris glowmask must contain glowing pixels");
+
+        BufferedImage diaHud = ImageIO.read(assets.resolve("textures/gui/diamond_boss_bar.png").toFile());
+        assertTrue(diaHud.getWidth() == 256 && diaHud.getHeight() == 128, "diamond_boss_bar.png must be 256x128");
+        BufferedImage moon = ImageIO.read(assets.resolve("textures/environment/astral_full_moon.png").toFile());
+        assertTrue(moon.getWidth() == 512 && moon.getHeight() == 512, "astral_full_moon.png must be high-res 512x512");
+        assertTrue(Math.abs(net.xuwu.aetherreforged.client.vfx.LunarExpanseSkyEffects.MOON_ELEV_DEG) < 0.01F
+                        && net.xuwu.aetherreforged.client.vfx.LunarExpanseSkyEffects.MOON_DISC_RADIUS >= 60.0F,
+                "Colossal 50/50 horizon Full Moon must sit at horizon (0°) with huge radius");
+        readJson(assets.resolve("shaders/core/lunar_mirror_water.json"));
+        assertTrue(Files.exists(assets.resolve("shaders/core/lunar_mirror_water.vsh"))
+                && Files.exists(assets.resolve("shaders/core/lunar_mirror_water.fsh")),
+                "Mirror water core shaders must exist");
+        readJson(assets.resolve("shaders/core/lunar_spell_energy.json"));
+        assertTrue(Files.exists(assets.resolve("shaders/core/lunar_spell_energy.vsh"))
+                && Files.exists(assets.resolve("shaders/core/lunar_spell_energy.fsh")),
+                "Minecraft Dungeons-style lunar spell energy core shaders must exist");
+        readJson(assets.resolve("shaders/core/lunar_arena_barrier.json"));
+        assertTrue(Files.exists(assets.resolve("shaders/core/lunar_arena_barrier.vsh"))
+                && Files.exists(assets.resolve("shaders/core/lunar_arena_barrier.fsh")),
+                "Mirror-Sea proximity arena barrier core shaders must exist");
+
+        // Verify pure MIT-licensed Iron-Elden-Ring-Particle-library sprites load cleanly (zero legacy custom VFX PNGs)
+        Path eldenDir = assets.resolve("textures/entity/lunar_vfx/elden");
+        assertTrue(Files.exists(eldenDir.resolve("LICENSE_IRON_ELDEN_RING.txt")),
+                "Missing MIT license notice for Iron-Elden-Ring-Particle-library");
+        for (String eldenTex : List.of(
+                "sigil_lunar.png", "sigil_constellation.png", "sigil_octagram.png", "sigil_void.png", "sigil_spiral.png", "sigil_gold.png",
+                "comet_azur_corkscrew.png", "comet_azur_vortex.png", "comet_azur_vortex_field.png", "comet_azur_jet_stream.png", "comet_azur_dark_core.png",
+                "carian_slash.png", "carian_arc.png", "carian_crescent.png", "carian_needle.png", "carian_crystal.png", "carian_ring.png", "crescent_wake.png",
+                "nebula_cloud_rift.png", "nebula_cloud_core.png", "nebula_spiral.png", "gravity_core.png", "gravity_eclipse.png", "gravity_filament.png",
+                "holy_crystal.png", "holy_halo.png", "slash_arc.png", "violet_shard.png", "glintstone_shard.png",
+                "star_river_ripple_0.png", "star_river_ripple_1.png", "star_river_ripple_2.png")) {
+            BufferedImage img = ImageIO.read(eldenDir.resolve(eldenTex).toFile());
+            assertTrue(img != null && img.getWidth() >= 16 && img.getHeight() >= 16,
+                    "Missing or invalid Elden Ring particle sprite: " + eldenTex);
+        }
+
+        // Verify Diamond Treasure Chest UI title & locked prompt translation keys in zh_cn and en_us
+        for (String langFile : List.of("lang/zh_cn.json", "lang/en_us.json")) {
+            JsonObject lang = readJson(assets.resolve(langFile));
+            assertTrue(lang.has("menu.aether_reforged.diamond_treasure_chest")
+                            && lang.has("aether_reforged.diamond_treasure_chest_locked"),
+                    "Missing Diamond Treasure Chest translation keys in " + langFile);
+        }
     }
 
     private static void assertTrue(boolean cond, String message) {

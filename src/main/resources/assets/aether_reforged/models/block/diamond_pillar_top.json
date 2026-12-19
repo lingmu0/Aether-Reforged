@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "aether_reforged:block/diamond_pillar_end",
+    "side": "aether_reforged:block/diamond_pillar_top_side"
+  }
+}

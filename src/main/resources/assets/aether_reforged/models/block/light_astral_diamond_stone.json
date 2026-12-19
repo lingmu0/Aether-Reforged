@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "aether_reforged:block/light_astral_diamond_stone"
+  }
+}

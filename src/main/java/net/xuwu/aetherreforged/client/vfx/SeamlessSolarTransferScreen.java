@@ -25,10 +25,11 @@ public final class SeamlessSolarTransferScreen extends Screen {
     }
 
     public static void onScreenOpening(ScreenEvent.Opening event) {
-        if (event.getNewScreen() instanceof ReceivingLevelScreen receiving && enteringSanctum(Minecraft.getInstance())) {
+        Minecraft mc = Minecraft.getInstance();
+        if (event.getNewScreen() instanceof ReceivingLevelScreen receiving
+                && (enteringSanctum(mc) || AstralRiftTransition.isSuppressingLoadingScreen(mc))) {
             // Forge fires Opening before Minecraft releases the mouse. Keep gameplay
             // focus through the respawn instead of exposing a cursor for one frame.
-            Minecraft mc = Minecraft.getInstance();
             if (mc.screen == null && mc.mouseHandler.isMouseGrabbed()) event.setCanceled(true);
             else event.setNewScreen(new SeamlessSolarTransferScreen(receiving));
         }
@@ -36,7 +37,8 @@ public final class SeamlessSolarTransferScreen extends Screen {
 
     @Override
     public void tick() {
-        if (!SolarPortalRenderer.hasPendingTransfer() && this.minecraft.screen == this) {
+        if (!SolarPortalRenderer.hasPendingTransfer() && !AstralRiftTransition.isSuppressingLoadingScreen(this.minecraft)
+                && this.minecraft.screen == this) {
             this.minecraft.setScreen(this.vanillaScreen);
         }
     }
@@ -57,7 +59,9 @@ public final class SeamlessSolarTransferScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        if (SolarPortalRenderer.needsTransferBackdrop()) {
+        if (AstralRiftTransition.isActive()) {
+            AstralRiftTransition.renderOverlay(graphics, this.width, this.height, partialTick);
+        } else if (SolarPortalRenderer.needsTransferBackdrop()) {
             // Also covers entry before the source world has presented its first frame.
             graphics.fill(0, 0, this.width, this.height, 0xFF180906);
         }

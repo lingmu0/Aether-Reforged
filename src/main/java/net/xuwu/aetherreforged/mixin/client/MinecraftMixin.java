@@ -15,12 +15,16 @@ abstract class MinecraftMixin {
     @WrapWithCondition(method = "updateScreenAndTick(Lnet/minecraft/client/gui/screens/Screen;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
     private boolean aetherreforged$showProgress(Minecraft minecraft, Screen screen) {
-        return !(screen instanceof ReceivingLevelScreen && SeamlessSolarTransferScreen.enteringSanctum(minecraft));
+        return !(screen instanceof ReceivingLevelScreen
+                && (SeamlessSolarTransferScreen.enteringSanctum(minecraft)
+                || net.xuwu.aetherreforged.client.vfx.AstralRiftTransition.isSuppressingLoadingScreen(minecraft)));
     }
 
     @WrapWithCondition(method = "updateScreenAndTick(Lnet/minecraft/client/gui/screens/Screen;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V"))
     private boolean aetherreforged$renderForcedFrame(Minecraft minecraft, boolean advanceGameTime, Screen requested) {
-        return !(requested instanceof ReceivingLevelScreen && SeamlessSolarTransferScreen.enteringSanctum(minecraft));
+        return !(requested instanceof ReceivingLevelScreen
+                && (SeamlessSolarTransferScreen.enteringSanctum(minecraft)
+                || net.xuwu.aetherreforged.client.vfx.AstralRiftTransition.isSuppressingLoadingScreen(minecraft)));
     }
 }

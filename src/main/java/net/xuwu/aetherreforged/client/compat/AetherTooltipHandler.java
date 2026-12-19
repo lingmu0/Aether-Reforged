@@ -177,6 +177,8 @@ public final class AetherTooltipHandler {
         m.put(reforged("bronze_core_shard"), effect("bronze_core_shard"));
         m.put(reforged("valkyrie_plume"), effect("valkyrie_plume"));
         m.put(reforged("solar_ember"), effect("solar_ember"));
+        m.put(reforged("diamond_dungeon_key"), effect("diamond_dungeon_key"));
+        m.put(reforged("astral_diamond_shard"), effect("astral_diamond_shard"));
 
         return Collections.unmodifiableMap(m);
     }
