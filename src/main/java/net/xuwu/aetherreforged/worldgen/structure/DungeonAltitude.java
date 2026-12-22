@@ -58,10 +58,13 @@ public final class DungeonAltitude {
         return Math.max(safeMin, Math.min(safeMax, y));
     }
 
+    public static boolean isOpenSkyHeight(int minBuildY, int height) {
+        return height <= minBuildY + 4;
+    }
+
     public static boolean isOpenSkyFootprint(int minBuildY, int[] sampledHeights) {
-        int threshold = minBuildY + 4;
         for (int h : sampledHeights) {
-            if (h > threshold) {
+            if (!isOpenSkyHeight(minBuildY, h)) {
                 return false;
             }
         }

@@ -7,6 +7,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.xuwu.aetherreforged.compat.AccessoryMode;
 import net.xuwu.aetherreforged.core.AetherReforgedConfig;
 import net.xuwu.aetherreforged.core.ModRegistries;
 import net.xuwu.aetherreforged.entity.lunar.AstralLunarisEntity;
@@ -65,7 +66,12 @@ public final class BossCombatEvents {
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             LegendarySunSpiritEntity.restoreUpdraftFlightIfTagged(player, false);
-            net.xuwu.aetherreforged.compat.curios.AetherCuriosBridge.migrateLegacyAccessories(player);
+            if (AccessoryMode.enabled()) {
+                net.xuwu.aetherreforged.compat.curios.AetherCuriosBridge.migrateLegacyAccessories(player);
+            } else if (AccessoryMode.missingCurios()) {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                        "message.aether_reforged.curios_missing"));
+            }
         }
     }
 

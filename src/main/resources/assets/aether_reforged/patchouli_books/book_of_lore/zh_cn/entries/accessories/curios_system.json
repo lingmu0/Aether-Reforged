@@ -1,17 +1,17 @@
 {
-  "name": "Curios 饰品栏位说明",
+  "name": "饰品栏位设置",
   "icon": "aether:valkyrie_gloves",
   "category": "aether_reforged:accessories",
   "sortnum": 0,
   "pages": [
     {
       "type": "patchouli:text",
-      "title": "全面迁移至 Curios",
-      "text": "本模组已将全部天境饰品统一迁移至 $(#D49A2A)Curios 饰品栏$()，并隐藏了原本冗余的天境/Accessories 独立饰品按钮。$(br2)打开背包点击 Curios 图标（或按原饰品快捷键）即可直接佩戴所有天境饰品；旧存档中残留在旧饰品栏的物品会在登录时自动安全迁移至 Curios 或背包。"
+      "title": "选择饰品系统",
+      "text": "默认优先使用 $(l)Curios$()，登录时将原栏位中的天境饰品移到 Curios 或背包。未安装 Curios 时会提示并使用 $(l)Accessories$()。$(br2)如需始终使用 Accessories，请将 config/aether_reforged-startup.toml 的 useCurios 改为 false。切换前请取下饰品，修改后重启游戏和服务器。"
     },
     {
       "type": "patchouli:text",
-      "title": "饰品栏位对应关系",
+      "title": "Curios 栏位对应关系",
       "text": "$(li)$(l)手部（Hands ×1）$()：全部天境手套（提供近战攻击加成与套装判定）。$(li)$(l)项链（Necklace ×1）$()：铁/金/紫晶/寒冰吊坠。$(li)$(l)戒指（Ring ×2）$()：铁/金/紫晶/寒冰戒指。$(li)$(l)背部（Back ×1）$()：各类披风与隐身斗篷。$(li)$(l)护符（Charm ×2）$()：再生之石、铁气泡、黄金羽毛、斥力护盾。$(li)$(l)躯干（Body ×1）$()：也可单独佩戴斥力护盾。"
     }
   ]

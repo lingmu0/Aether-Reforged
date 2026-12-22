@@ -1,0 +1,37 @@
+{
+  "parent": "aether:gold_dungeon",
+  "display": {
+    "icon": {
+      "id": "aether_reforged:astral_diamond_stone",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.discover"
+    },
+    "description": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.discover.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "complete": {
+      "trigger": "minecraft:location",
+      "conditions": {
+        "player": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "location": {
+                "structures": "aether_reforged:diamond_dungeon"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

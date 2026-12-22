@@ -8,13 +8,19 @@
       "type": "patchouli:spotlight",
       "item": "aether_reforged:rematch_token",
       "title": "再战令",
-      "text": "可在天境各类地牢宝箱中有几率获取。在青铜、白银或黄金地牢的首领房内右键使用，即可完整复原战场与大门并重新召唤对应首领（传奇烈阳巨灵需在外层黄金地牢使用重置）。"
+      "text": "在地牢宝箱中有几率找到。青铜和白银地牢在首领房内右键，黄金地牢请在外层首领房使用。$(br2)$(l)钻石地牢$()：全员离开苍月镜海后，在原星隙附近右键即可重开星隙，再战苍夜星主。每次消耗 1 枚。"
     },
     {
       "type": "patchouli:spotlight",
       "item": "aether_reforged:seraph_whistle",
       "title": "圣羽鸣镝",
       "text": "按住右键即可依据你当前的攻击速度持续连发高速光羽利刃，单发伤害直接继承你的攻击力属性，且无需弹药消耗。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether_reforged:dawnwing_charm",
+      "title": "曦翼护符",
+      "text": "将武神圣羽、两枚恒星余烬和一块神炼重力晶矿无序合成。$(br2)佩戴在护符栏，按 $(k:key.aether_reforged.dash) 沿移动方向冲刺，静止时向前冲。空中或使用物品时也能冲刺。默认储存 2 次，每 4 秒恢复 1 次，右下角的羽翼显示剩余次数。"
     },
     {
       "type": "patchouli:text",

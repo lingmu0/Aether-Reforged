@@ -52,9 +52,11 @@ public class DaylightBarrierBlock extends BaseEntityBlock {
         return RenderShape.INVISIBLE;
     }
 
-    private static boolean isSealed(BlockGetter getter) {
-        if (getter instanceof Level level) {
-            return !AetherTimeHelper.isNight(level);
+    private static boolean isSealed(BlockGetter getter, BlockPos pos) {
+        if (!(getter instanceof Level level)) return true;
+        if (AetherTimeHelper.isNight(level)) return false;
+        if (getter.getBlockEntity(pos) instanceof DaylightBarrierBlockEntity be && be.isDomeAnchor()) {
+            return !StarTrials.view(level, be.getDomeCenter().subtract(StarCircuit.DOME)).open();
         }
         return true;
     }
@@ -71,7 +73,7 @@ public class DaylightBarrierBlock extends BaseEntityBlock {
         if (context instanceof EntityCollisionContext ecc && ecc.getEntity() instanceof Player p && p.isCreative()) {
             return Shapes.empty();
         }
-        return isSealed(level) ? Shapes.block() : Shapes.empty();
+        return isSealed(level, pos) ? Shapes.block() : Shapes.empty();
     }
 
     @Override
@@ -79,7 +81,7 @@ public class DaylightBarrierBlock extends BaseEntityBlock {
         if (isDomeAnchor(level, pos)) {
             return Shapes.block();
         }
-        return isSealed(level) ? Shapes.block() : Shapes.empty();
+        return isSealed(level, pos) ? Shapes.block() : Shapes.empty();
     }
 
     @Override
@@ -89,7 +91,7 @@ public class DaylightBarrierBlock extends BaseEntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!AetherTimeHelper.isNight(level)) {
+        if (isSealed(level, pos)) {
             if (!level.isClientSide()) {
                 player.displayClientMessage(Component.translatable("message.aether_reforged.diamond_daylight_sealed"), true);
                 level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.85F, 1.35F);
@@ -101,7 +103,7 @@ public class DaylightBarrierBlock extends BaseEntityBlock {
 
     @Override
     protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
-        if (!level.isClientSide() && entity instanceof Player player && !player.isCreative() && !AetherTimeHelper.isNight(level)) {
+        if (!level.isClientSide() && entity instanceof Player player && !player.isCreative() && isSealed(level, pos)) {
             if (level.getGameTime() % 20L == 0L) {
                 player.displayClientMessage(Component.translatable("message.aether_reforged.diamond_daylight_sealed"), true);
             }

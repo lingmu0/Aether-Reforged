@@ -3,6 +3,7 @@ package net.xuwu.aetherreforged.mixin.common;
 import com.aetherteam.aether.mixin.AetherMixinHooks;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.xuwu.aetherreforged.compat.AccessoryMode;
 import net.xuwu.aetherreforged.compat.curios.AetherCuriosBridge;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,6 +18,7 @@ public abstract class AetherMixinHooksCuriosMixin {
             cancellable = true
     )
     private static void aetherReforged$capeFromCurios(LivingEntity livingEntity, CallbackInfoReturnable<ItemStack> cir) {
+        if (!AccessoryMode.enabled()) return;
         ItemStack cape = AetherCuriosBridge.findVisibleCapeInCurios(livingEntity);
         if (!cape.isEmpty()) {
             cir.setReturnValue(cape);

@@ -15,6 +15,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
+import net.xuwu.aetherreforged.compat.AccessoryMode;
 import net.xuwu.aetherreforged.client.hud.ReforgedBossHud;
 import net.xuwu.aetherreforged.client.renderer.AstralLunarisRenderer;
 import net.xuwu.aetherreforged.client.renderer.AstralPrismRenderer;
@@ -65,8 +66,15 @@ public final class ClientEvents {
 
     public static void init(IEventBus modBus) {
         modBus.addListener(ClientEvents::registerRenderers);
+        modBus.addListener(DashClient::register);
+        NeoForge.EVENT_BUS.addListener(DashClient::input);
+        NeoForge.EVENT_BUS.addListener(DashClient::hud);
+        NeoForge.EVENT_BUS.addListener(DashClient::renderEchoes);
         modBus.addListener(ClientEvents::registerDimensionEffects);
-        modBus.addListener(net.xuwu.aetherreforged.client.compat.AetherCurioRenderers::onClientSetup);
+        if (AccessoryMode.enabled()) {
+            modBus.addListener(net.xuwu.aetherreforged.client.compat.AetherCurioRenderers::onClientSetup);
+            NeoForge.EVENT_BUS.addListener(net.xuwu.aetherreforged.client.compat.AetherCurioRenderers::onRenderArm);
+        }
         modBus.addListener(SolarPortalRenderer::registerShader);
         modBus.addListener(ValkyrieVfxRenderer::registerBladeShader);
         modBus.addListener(LunarMirrorWaterRenderer::registerShader);
@@ -106,7 +114,6 @@ public final class ClientEvents {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, AstralRiftTransition::onMouseScroll);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, ReforgedBossHud::onRenderBossBar);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, AstralRiftTransition::onRenderGuiPost);
-        NeoForge.EVENT_BUS.addListener(net.xuwu.aetherreforged.client.compat.AetherCurioRenderers::onRenderArm);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, net.xuwu.aetherreforged.client.compat.AetherTooltipHandler::onItemTooltip);
         NeoForge.EVENT_BUS.addListener(ClientEvents::onLoggingOut);
     }
@@ -161,16 +168,21 @@ public final class ClientEvents {
     private static void onEntityJoin(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ClientLevel)) return;
         Entity e = event.getEntity();
+        LunarRenderEntities.join(e);
         if ((e instanceof RemasteredValkyrieQueenEntity || e instanceof ValkyrieSeraphCloneEntity)
                 && !EFFECT_CASTERS.contains(e)) EFFECT_CASTERS.add(e);
     }
 
     private static void onEntityLeave(EntityLeaveLevelEvent event) {
-        if (event.getLevel() instanceof ClientLevel) EFFECT_CASTERS.remove(event.getEntity());
+        if (!(event.getLevel() instanceof ClientLevel)) return;
+        LunarRenderEntities.leave(event.getEntity());
+        EFFECT_CASTERS.remove(event.getEntity());
     }
 
     private static void onUnload(LevelEvent.Unload event) {
         if (!(event.getLevel() instanceof ClientLevel old)) return;
+        LunarRenderEntities.unload(old);
+        DashClient.clear();
         EFFECT_CASTERS.removeIf(e -> e.level() == old);
         // Portal previews have their own dimension handoff and must survive this transition.
         AstralRiftBlockEntityRenderer.clearQueue();
@@ -190,6 +202,7 @@ public final class ClientEvents {
     private static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null && !mc.isPaused()) {
+            DashClient.tick(mc);
             for (Entity entity : EFFECT_CASTERS) {
                 if (entity.level() != mc.level || entity.isRemoved()) continue;
                 if (entity instanceof RemasteredValkyrieQueenEntity queen) {
@@ -211,6 +224,8 @@ public final class ClientEvents {
     }
 
     private static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        LunarRenderEntities.clear();
+        DashClient.clear();
         EFFECT_CASTERS.clear();
         ReforgedBossHud.clearAll();
         clearCombatEffects();

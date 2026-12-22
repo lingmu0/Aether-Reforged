@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 /** Decide before Mixin prepares field injections into overwritten terrain methods. */
 public final class SolarRendererPlugin implements IMixinConfigPlugin {
     private boolean replacement;
+    private boolean curios;
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -20,17 +21,21 @@ public final class SolarRendererPlugin implements IMixinConfigPlugin {
     }
 
     public void configure(Predicate<String> loaded) {
+        curios = loaded.test("curios");
         replacement = loaded.test("embeddium") || loaded.test("sodium") || loaded.test("rubidium");
     }
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (!replacement) return true;
-        // Keep compilation and draw-list interception paired. Without either hook,
-        // SolarPortalRenderer waits for three complete frames from the active renderer.
-        return switch (mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1)) {
+        String name = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
+        // Startup settings are read later. Never prepare optional bridge hooks without Curios.
+        return switch (name) {
+            case "AetherEquipmentUtilMixin", "AetherPhoenixArmorMixin", "AetherMixinHooksCuriosMixin",
+                    "AccessoriesBreakStackMixin", "AccessoriesSlotReferenceMixin", "AccessoriesEventHandlerMixin",
+                    "AetherGuiHooksMixin", "AccessoriesClientMixin" -> curios;
+            // Keep compilation and draw-list interception paired.
             case "LevelRendererMixin", "LevelRendererAccessor", "ViewAreaAccessor",
-                    "RenderSectionMixin", "SectionRenderDispatcherAccessor" -> false;
+                    "RenderSectionMixin", "SectionRenderDispatcherAccessor" -> !replacement;
             default -> true;
         };
     }

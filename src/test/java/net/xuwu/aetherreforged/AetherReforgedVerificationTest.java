@@ -1,5 +1,7 @@
 package net.xuwu.aetherreforged;
 
+import net.xuwu.aetherreforged.compat.AccessoryMode;
+
 import com.aetherteam.aether.world.structure.SilverDungeonStructure;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -68,6 +70,8 @@ import java.util.zip.ZipFile;
 public final class AetherReforgedVerificationTest {
     public static void main(String[] args) throws Exception {
         testCombatGeometry();
+        net.xuwu.aetherreforged.core.DungeonAndDashTest.verify();
+        net.xuwu.aetherreforged.combat.AetherGearTest.verify();
         verifyBossNames();
         var budget = new net.xuwu.aetherreforged.combat.BossDamageBudget();
         assertTrue(budget.limit(0, 24, 25, 20) == 24, "First hit");
@@ -78,6 +82,13 @@ public final class AetherReforgedVerificationTest {
         assertTrue(budget.limit(5, 100, 25, 20) == 25, "Reset capacity");
         assertTrue(budget.distanceFactor(16,16) == 1 && budget.distanceFactor(20,16) == .5F
                 && budget.distanceFactor(24,16) == 0, "Distance falloff");
+        var lunaris = net.xuwu.aetherreforged.core.AetherReforgedConfig.DIAMOND;
+        assertTrue(lunaris.rangeEnabled == null && lunaris.range == null,
+                "Astral Lunaris must accept ranged attacks without distance falloff");
+        assertTrue(lunaris.capEnabled.getDefault() && lunaris.dynamicEnabled.getDefault()
+                        && lunaris.percentEnabled.getDefault() && lunaris.hitCap.getDefault() == 45.0
+                        && lunaris.recovery.getDefault() == 36.0 && lunaris.percent.getDefault() == 0.05,
+                "Unexpected Astral Lunaris combat defaults");
         verifyEncounterGeometry();
         verifyLegendarySunSpiritFixes();
         net.xuwu.aetherreforged.client.vfx.ExcaliburIgnitionTest.verify();
@@ -399,7 +410,12 @@ public final class AetherReforgedVerificationTest {
     private static void testAssetAndStructureIntegrity() throws Exception {
         Path res = Path.of("src/main/resources");
         Path assets = res.resolve("assets/aether_reforged");
-        Path dataAether = res.resolve("data/aether/worldgen/structure");
+        Path dungeons = res.resolve("dungeons");
+        for (String tier : List.of("bronze", "silver", "gold")) {
+            assertTrue(Files.isRegularFile(dungeons.resolve(tier + "/pack.mcmeta"))
+                    && !Files.exists(res.resolve("data/aether/worldgen/structure/" + tier + "_dungeon.json")),
+                    "Unexpected permanent structure override " + tier);
+        }
 
         // 1. Validate BossRush Slider standalone 3D models (22 JSONs) & textures + BossRush Sun Spirit (26 JSONs) & Solar Sanctum dimension/arena
         verifyBossRushSliderAssets(assets);
@@ -440,9 +456,9 @@ public final class AetherReforgedVerificationTest {
         }
 
         // 3. Validate Aether dungeon structure overrides & exact 1:1 BossRush Bronze Arena NBT
-        verifyStructureOverride(dataAether.resolve("bronze_dungeon.json"), "aether_reforged:bronze_sanctum");
-        verifySilverThroneRoom(res, dataAether.resolve("silver_dungeon.json"));
-        verifyStructureOverride(dataAether.resolve("gold_dungeon.json"), "aether_reforged:solar_citadel");
+        verifyStructureOverride(dungeons.resolve("bronze/data/aether/worldgen/structure/bronze_dungeon.json"), "aether_reforged:bronze_sanctum");
+        verifySilverThroneRoom(res, dungeons.resolve("silver/data/aether/worldgen/structure/silver_dungeon.json"));
+        verifyStructureOverride(dungeons.resolve("gold/data/aether/worldgen/structure/gold_dungeon.json"), "aether_reforged:solar_citadel");
         verifyBronzeArenaNbt(res.resolve("data/aether_reforged/structure/bronze_sanctum_arena.nbt"));
 
         // 4. Validate Bedrock/GeckoLib animation pitch signs (prevent backwards-arm / double-wing regression!)
@@ -663,7 +679,7 @@ public final class AetherReforgedVerificationTest {
         assertTrue(inputs.equals(Set.of("aether_reforged:bronze_core_shard", "aether_reforged:valkyrie_plume",
                 "aether:enchanted_dart_shooter")) && recipe.getAsJsonObject("result").get("id")
                 .getAsString().equals("aether_reforged:seraph_whistle"), "Wrong feather shooter recipe");
-        var placement = readJson(res.resolve("data/aether/worldgen/structure_set/bronze_dungeon.json"))
+        var placement = readJson(res.resolve("dungeons/bronze/data/aether/worldgen/structure_set/bronze_dungeon.json"))
                 .getAsJsonObject("placement");
         assertTrue(placement.get("spacing").getAsInt() > Math.max(6, placement.get("separation").getAsInt()),
                 "Bronze dungeon spacing should be larger than the original");
@@ -1149,12 +1165,12 @@ public final class AetherReforgedVerificationTest {
                 var plugin = new net.xuwu.aetherreforged.compat.SolarRendererPlugin();
                 assertTrue(config.get("plugin").getAsString().equals(plugin.getClass().getName()), "Renderer plugin missing");
                 for (String mod : List.of("embeddium", "sodium", "rubidium", "sodiumdynamiclights", "vanilla")) {
-                    plugin.configure(mod::equals);
+                    plugin.configure(id -> id.equals("curios") || id.equals(mod));
                     boolean vanilla = mod.equals("vanilla") || mod.equals("sodiumdynamiclights");
                     for (var entry : config.getAsJsonArray("client")) {
                         String name = entry.getAsString();
                         boolean common = java.util.Set.of(
-                                "BossHealthOverlayMixin", "GuardMusicMixin", "MinecraftMixin", "LightTextureAccessor",
+                                "BossHealthOverlayMixin", "GuardMusicMixin", "MusicManagerMixin", "MinecraftMixin", "LightTextureAccessor",
                                 "AetherGuiHooksMixin", "AccessoriesClientMixin").contains(name);
                         assertTrue(plugin.shouldApplyMixin("", config.get("package").getAsString() + "." + name) == (vanilla || common),
                                 "Unexpected terrain hook selection for " + mod + " / " + name);
@@ -1589,10 +1605,27 @@ public final class AetherReforgedVerificationTest {
     }
 
     private static void verifyCuriosTooltipsAndPatchouli(Path res, Path assets) throws Exception {
-        // 1. Metadata: Curios required, Patchouli optional, no Accessories dependency on aether_reforged
+        // Curios is optional and a disabled bridge must not supply slots or item tags.
+        var plugin = new net.xuwu.aetherreforged.compat.SolarRendererPlugin();
+        for (boolean installed : List.of(true, false)) {
+            plugin.configure(id -> installed && id.equals("curios"));
+            for (String hook : List.of("AetherEquipmentUtilMixin", "AetherPhoenixArmorMixin",
+                    "AetherMixinHooksCuriosMixin", "AccessoriesBreakStackMixin", "AccessoriesSlotReferenceMixin",
+                    "AccessoriesEventHandlerMixin", "AetherGuiHooksMixin", "AccessoriesClientMixin")) {
+                assertTrue(plugin.shouldApplyMixin("", hook) == installed, "Incorrect Curios gate " + hook);
+            }
+            assertTrue(AccessoryMode.resolve(false, installed) == AccessoryMode.ACCESSORIES,
+                    "Disabled Curios must preserve native equipment");
+            assertTrue(AccessoryMode.resolve(true, installed)
+                    == (installed ? AccessoryMode.CURIOS : AccessoryMode.MISSING_CURIOS),
+                    "Missing Curios must fall back with a warning");
+        }
         String modsToml = Files.readString(Path.of("src/main/templates/META-INF/neoforge.mods.toml"));
         assertTrue(modsToml.contains("modId=\"curios\"") && modsToml.contains("modId=\"patchouli\""),
                 "neoforge.mods.toml must declare curios and patchouli dependencies");
+        assertTrue(modsToml.contains("modId=\"curios\"\ntype=\"optional\"")
+                        || modsToml.contains("modId=\"curios\"\r\ntype=\"optional\""),
+                "Curios dependency must be optional");
         int patchouliIdx = modsToml.indexOf("modId=\"patchouli\"");
         String patchouliBlock = modsToml.substring(patchouliIdx);
         assertTrue(patchouliBlock.contains("type=\"optional\""),
@@ -1600,18 +1633,22 @@ public final class AetherReforgedVerificationTest {
         assertTrue(!modsToml.contains("modId=\"accessories\""),
                 "aether_reforged must not declare accessories as a dependency");
 
-        // 2. Curios entity, slot sizes, and item tags
-        JsonObject entityDef = readJson(res.resolve("data/aether_reforged/curios/entities/aether_player.json"));
+        Path bridge = res.resolve("curios_bridge");
+        assertTrue(Files.isRegularFile(bridge.resolve("pack.mcmeta"))
+                        && !Files.exists(res.resolve("data/aether_reforged/curios"))
+                        && !Files.exists(res.resolve("data/curios")),
+                "Curios data must only exist inside its conditional pack");
+        JsonObject entityDef = readJson(bridge.resolve("data/aether_reforged/curios/entities/aether_player.json"));
         assertTrue(entityDef.getAsJsonArray("entities").contains(new JsonPrimitive("minecraft:player")),
                 "Curios player entity binding missing");
         for (String slot : List.of("hands", "necklace", "ring", "back", "charm", "body")) {
             assertTrue(entityDef.getAsJsonArray("slots").contains(new JsonPrimitive(slot)),
                     "Missing Curios slot in player entity definition: " + slot);
-            JsonObject slotDef = readJson(res.resolve("data/aether_reforged/curios/slots/" + slot + ".json"));
+            JsonObject slotDef = readJson(bridge.resolve("data/aether_reforged/curios/slots/" + slot + ".json"));
             int expectedSize = ("ring".equals(slot) || "charm".equals(slot)) ? 2 : 1;
             assertTrue(slotDef.get("size").getAsInt() == expectedSize,
                     "Unexpected Curios slot size for " + slot);
-            JsonObject tagDef = readJson(res.resolve("data/curios/tags/item/" + slot + ".json"));
+            JsonObject tagDef = readJson(bridge.resolve("data/curios/tags/item/" + slot + ".json"));
             assertTrue(!tagDef.get("replace").getAsBoolean() && tagDef.getAsJsonArray("values").size() > 0,
                     "Invalid Curios item tag for " + slot);
         }
@@ -1817,8 +1854,8 @@ public final class AetherReforgedVerificationTest {
         JsonObject lunarType = readJson(res.resolve("data/aether_reforged/dimension_type/lunar_expanse.json"));
         assertTrue("aether_reforged:lunar_expanse".equals(lunarType.get("effects").getAsString())
                 && lunarType.get("fixed_time").getAsInt() == 18000, "lunar_expanse sky effects & fixed midnight");
-        readJson(res.resolve("data/aether_reforged/worldgen/structure/diamond_acropolis.json"));
-        readJson(res.resolve("data/aether_reforged/worldgen/structure_set/diamond_acropolis.json"));
+        readJson(res.resolve("data/aether_reforged/worldgen/structure/diamond_dungeon.json"));
+        readJson(res.resolve("data/aether_reforged/worldgen/structure_set/diamond_dungeon.json"));
         readJson(res.resolve("data/aether_reforged/loot_table/chests/diamond_dungeon.json"));
         readJson(res.resolve("data/aether_reforged/loot_table/chests/diamond_dungeon_reward.json"));
 

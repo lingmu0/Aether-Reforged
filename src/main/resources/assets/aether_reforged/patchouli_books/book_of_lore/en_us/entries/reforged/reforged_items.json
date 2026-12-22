@@ -8,13 +8,19 @@
       "type": "patchouli:spotlight",
       "item": "aether_reforged:rematch_token",
       "title": "Rematch Token",
-      "text": "Found in Aether dungeon chests. Right-click inside a Bronze, Silver, or Gold boss chamber to restore the arena with its entrance unlocked and respawn the boss (reset the Legendary Sun Spirit from the outer Gold Dungeon)."
+      "text": "Found in dungeon chests. Right-click in a Bronze or Silver boss room, or the outer Gold boss room.$(br2)$(l)Diamond Dungeon$(): Once everyone leaves the Lunar Expanse, right-click near the original Diamond Dungeon rift to reopen it and challenge Astral Lunaris. Each reset costs 1 token."
     },
     {
       "type": "patchouli:spotlight",
       "item": "aether_reforged:seraph_whistle",
       "title": "Seraph Whistle",
       "text": "Hold right-click to rapid-fire high-speed Radiant Feather Blades synchronized to your Attack Speed attribute, inheriting your Attack Damage with zero ammo cost."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "aether_reforged:dawnwing_charm",
+      "title": "Dawnwing Charm",
+      "text": "Combine a Valkyrie Plume, two Solar Embers and Enchanted Gravitite. Equip in a charm slot.$(br2)Press $(k:key.aether_reforged.dash) to dash in the direction of movement or forward, even in midair or while using items. The two wing icons refill one at a time, every four seconds."
     },
     {
       "type": "patchouli:text",

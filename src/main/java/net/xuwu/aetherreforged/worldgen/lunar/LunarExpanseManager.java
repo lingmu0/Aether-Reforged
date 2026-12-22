@@ -232,9 +232,7 @@ public final class LunarExpanseManager {
             if (slot.layoutVersion < ARENA_LAYOUT_VERSION) {
                 upgradeArenaToPureMirrorSea(lunar, data, slot);
             }
-            if (areArenaEntityChunksLoaded(lunar, slot.originX())) {
-                reconcileEncounterEntities(lunar, data, slot);
-            }
+            reconcileEncounterEntities(lunar, data, slot);
             return;
         }
         int ox = slot.originX();
@@ -275,9 +273,7 @@ public final class LunarExpanseManager {
         data.setDirty();
 
         // Only reconcile/spawn boss when entity sections are actually loaded; otherwise wait until player arrives!
-        if (areArenaEntityChunksLoaded(lunar, ox)) {
-            reconcileEncounterEntities(lunar, data, slot);
-        }
+        reconcileEncounterEntities(lunar, data, slot);
     }
 
     /**
@@ -370,10 +366,13 @@ public final class LunarExpanseManager {
      * - Spawns exactly one fresh Astral Lunaris if the slot is undefeated and currently empty.
      */
     private static void reconcileEncounterEntities(ServerLevel lunar, LunarSavedData data, SlotRecord slot) {
+        if (slot.defeated && !slot.needsEntityPurge) return;
+        // Players sharing this arena can tick or arrive together. Never cache a failed load check.
+        long now = lunar.getGameTime();
+        if (!slot.needsEntityPurge && slot.lastReconcileTick == now) return;
         int ox = slot.originX();
-        if (!areArenaEntityChunksLoaded(lunar, ox)) {
-            return;
-        }
+        if (!areArenaEntityChunksLoaded(lunar, ox)) return;
+        slot.lastReconcileTick = now;
         AABB wideArea = new AABB(ox - 88, ARENA_FLOOR_Y - 8, -88, ox + 88, ARENA_FLOOR_Y + 64, 88);
 
         if (slot.needsEntityPurge) {
@@ -383,10 +382,8 @@ public final class LunarExpanseManager {
             data.setDirty();
         }
 
+        if (slot.defeated) return;
         List<AstralLunarisEntity> bosses = lunar.getEntitiesOfClass(AstralLunarisEntity.class, wideArea, Entity::isAlive);
-        if (slot.defeated) {
-            return;
-        }
 
         AstralLunarisEntity keeper = null;
         if (bosses.size() > 1) {
@@ -429,11 +426,12 @@ public final class LunarExpanseManager {
     }
 
     /** Mark victory immediately so the periodic encounter check cannot spawn another boss. */
-    public static void onBossDefeated(ServerLevel lunar, int slotIndex, double x, double z) {
+    public static void onBossDefeated(ServerLevel lunar, int slotIndex, UUID boss, double x, double z) {
         if (!isInLunarExpanse(lunar)) return;
         LunarSavedData data = LunarSavedData.get(lunar);
         SlotRecord slot = data.slotsByIndex.get(slotIndex);
         long start = lunar.getGameTime();
+        boolean trackedVictory = slot != null && slot.built && boss.equals(slot.bossUuid);
         if (slot != null) {
             if (slot.defeated) return;
             slot.defeated = true;
@@ -445,6 +443,7 @@ public final class LunarExpanseManager {
         }
         for (ServerPlayer player : lunar.players()) {
             if (nearestSlotIndex(player.getX()) == slotIndex) {
+                if (trackedVictory) DiamondAdvancements.VICTORY.award(player);
                 ModNetworking.sendLunarCollapse(player, slotIndex, start, x, z);
             }
         }
@@ -453,7 +452,7 @@ public final class LunarExpanseManager {
         if (slot != null) {
             ServerLevel source = lunar.getServer().getLevel(slot.sourceDim);
             if (source != null) {
-                DiamondAcropolisStructure.unlockAcropolis(source, slot.sourceRiftPos);
+                StarTrials.unlockAcropolis(source, slot.sourceRiftPos);
             }
         }
     }
@@ -604,6 +603,7 @@ public final class LunarExpanseManager {
                         LunarSavedData data = LunarSavedData.get(moved.serverLevel());
                         SlotRecord slot = data.slotsByIndex.get(pt.slotIndex);
                         if (slot != null) {
+                            DiamondAdvancements.EXPANSE.award(moved);
                             reconcileEncounterEntities(moved.serverLevel(), data, slot);
                             syncCollapse(moved, slot);
                         }
@@ -739,6 +739,7 @@ public final class LunarExpanseManager {
     }
 
     private static final class SlotRecord extends EncounterState {
+        long lastReconcileTick = Long.MIN_VALUE;
         final int slotIndex;
         final ResourceKey<Level> sourceDim;
         final BlockPos sourceRiftPos;

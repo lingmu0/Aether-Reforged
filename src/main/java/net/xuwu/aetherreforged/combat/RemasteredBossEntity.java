@@ -90,6 +90,8 @@ public abstract class RemasteredBossEntity<T extends RemasteredBossEntity<T>>
 
     protected final float protectedDamage(DamageSource source, float amount,
             net.xuwu.aetherreforged.core.AetherReforgedConfig.Protection rules) {
+        // Command kills must not consume or be limited by the combat damage budget.
+        if (source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) return amount;
         var attacker = source.getEntity();
         if (attacker == null && source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile projectile) {
             attacker = projectile.getOwner();

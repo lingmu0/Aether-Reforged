@@ -1,0 +1,24 @@
+{
+  "parent": "aether_reforged:diamond_dungeon/astral_lunaris",
+  "display": {
+    "icon": {
+      "id": "aether_reforged:rematch_token",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.rematch"
+    },
+    "description": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.rematch.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "complete": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

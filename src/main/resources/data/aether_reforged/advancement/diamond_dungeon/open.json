@@ -1,0 +1,24 @@
+{
+  "parent": "aether_reforged:diamond_dungeon/discover",
+  "display": {
+    "icon": {
+      "id": "aether_reforged:light_astral_diamond_stone",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.open"
+    },
+    "description": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.open.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "complete": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

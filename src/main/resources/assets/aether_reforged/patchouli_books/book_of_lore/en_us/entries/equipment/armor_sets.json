@@ -7,7 +7,7 @@
     {
       "type": "patchouli:text",
       "title": "Full 5-Piece Set Bonuses",
-      "text": "Most Aether armor set bonuses require wearing $(l)all four armor pieces PLUS the matching Gloves in your Curios Hands slot$() (5 pieces total)!$(br2)Hover over any Aether armor piece or glove in your inventory to view its detailed tooltip."
+      "text": "Most Aether armor set bonuses require wearing $(l)all four armor pieces PLUS the matching Gloves in your glove slot$() (5 pieces total)!$(br2)Hover over any Aether armor piece or glove in your inventory to view its detailed tooltip."
     },
     {
       "type": "patchouli:spotlight",
@@ -38,6 +38,11 @@
       "item": "aether:sentry_boots",
       "title": "Zanite Armor & Sentry Boots",
       "text": "$(l)Zanite Armor$(): Each piece increases its armor defense as durability drops.$(br2)$(l)Sentry Boots$() (Bronze Dungeon loot): Negates all fall damage on its own."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Armor Progression",
+      "text": "Armor / Toughness / Bonus HP for four fresh pieces. Mix freely. Gloves count separately.$(br2)Zanite 17 / 2 / +2$(br)Gravitite 20 / 8 / +4$(br)Neptune 20 / 8 / +6$(br)Valkyrie 22 / 10 / +8$(br)Phoenix 23 / 12 / +12$(br)Obsidian 24 / 14 / +10"
     }
   ]
 }

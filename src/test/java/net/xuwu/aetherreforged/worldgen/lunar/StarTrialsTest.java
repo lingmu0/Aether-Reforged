@@ -40,8 +40,35 @@ public final class StarTrialsTest {
         require(!legacy.closed && legacy.rewardsPlaced, "Legacy players must be able to collect their loot");
     }
 
+    private static void verifyFoundry(BlockPos origin) {
+        StarCircuit before = StarCircuit.SEALED;
+        require(before.checkFurnaces(origin, p -> true) == before, "Powered before the kill");
+        StarCircuit waiting = before.defeated(2);
+        var furnaces = StarCircuit.FURNACES.stream().map(origin::offset).toList();
+        for (BlockPos cold : furnaces) {
+            require(waiting.checkFurnaces(origin, p -> !p.equals(cold)) == waiting, "Partial heat accumulated");
+        }
+        var saved = StarTrials.writeView(waiting);
+        require(StarTrials.readView(saved).needsPower(), "Reload bypassed the furnace puzzle");
+        saved.remove("ForgePowered");
+        require(StarTrials.readView(saved).active() == 2, "Old saves lost an unlocked foundry");
+        StarCircuit lit = waiting.checkFurnaces(origin, furnaces::contains);
+        require(lit.active() == 2 && !lit.open(), "Wrong node activated");
+        StarCircuit restored = StarTrials.readView(StarTrials.writeView(lit));
+        require(restored.checkFurnaces(origin, p -> false).active() == 2, "Cold furnaces relocked east");
+        StarCircuit last = new StarCircuit(0, 1023, true, 0, 0, false);
+        require(!last.open() && last.checkFurnaces(origin, furnaces::contains).open(), "Last node did not lift dome");
+    }
+
     public static void verify() {
+        BlockPos center = new BlockPos(-1024, 145, 512);
+        for (BlockPos node : StarCircuit.NODES) {
+            require(DiamondAdvancements.inside(center, center.offset(node)), "Trial participant outside dungeon");
+        }
+        require(!DiamondAdvancements.inside(center, center.offset(512, 0, 0))
+                && !DiamondAdvancements.inside(center, center.below(100)), "Trial credit leaked to another area");
         verifyRiftCycle();
+        verifyFoundry(center);
         StarCircuit mid = StarCircuit.SEALED.defeated(0).defeated(1).turn(0).startPool().defeated(3).guide(500);
         CompoundTag tag = new CompoundTag();
         ListTag cities = new ListTag();
@@ -52,6 +79,7 @@ public final class StarTrialsTest {
             if (i==0) {
                 city.putUUID("Guard4",mob);
                 city.putLong("WaveAt",127);
+                city.putLongArray("PendingUnlock", new long[]{-1L, 4294967296L});
             }
             cities.add(city);
         }
@@ -63,11 +91,16 @@ public final class StarTrialsTest {
             if (BlockPos.of(node.getLong("Origin")).getX()<0) {
                 require(mid.equals(StarTrials.readView(node)) && node.getUUID("Guard4").equals(mob)
                         && node.getLong("WaveAt")==127, "Trial progress lost on reload");
-            } else require(StarTrials.readView(node).open(),"Previously open gate relocked");
+                require(java.util.Arrays.equals(node.getLongArray("PendingUnlock"), new long[]{-1L, 4294967296L}),
+                        "Unloaded city chunks lost their pending unlock on restart");
+            } else {
+                require(StarTrials.readView(node).open(),"Previously open gate relocked");
+                require(!node.contains("PendingUnlock"), "Unlock state leaked across cities");
+            }
         }
         int solutions=0;
         for (int mirrors=0;mirrors<256;mirrors++) {
-            StarCircuit c=new StarCircuit(mirrors,1023,true,0,0);
+            StarCircuit c=new StarCircuit(mirrors,1023,true,0,0,true);
             if (c.open()) solutions++;
             else for (int i=0;i<4;i++)
                 require((c.turn(i).mirrors() & ~(3<<(i*2)))==(mirrors & ~(3<<(i*2))),"Wrong mirror turned");

@@ -8,6 +8,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
+import net.xuwu.aetherreforged.compat.AccessoryMode;
 import net.xuwu.aetherreforged.client.ClientEvents;
 import net.xuwu.aetherreforged.core.AetherReforgedConfig;
 import net.xuwu.aetherreforged.core.ModRegistries;
@@ -27,14 +28,20 @@ public final class AetherReforged {
         LOGGER.info("Initializing Aether: Reforged ({})", MOD_ID);
 
         modContainer.registerConfig(ModConfig.Type.COMMON, AetherReforgedConfig.COMMON_SPEC);
+        net.xuwu.aetherreforged.core.DungeonOptions.init(modEventBus);
         ModRegistries.registerAll(modEventBus);
         modEventBus.addListener(ModRegistries::registerAttributes);
         modEventBus.addListener(ModNetworking::registerPayloads);
-        modEventBus.addListener(net.xuwu.aetherreforged.compat.curios.AetherCuriosBridge::onCommonSetup);
+        AccessoryMode.init(modContainer, modEventBus);
+        if (AccessoryMode.enabled()) {
+            modEventBus.addListener(net.xuwu.aetherreforged.compat.curios.AetherCuriosBridge::onCommonSetup);
+        }
 
         NeoForge.EVENT_BUS.addListener(net.xuwu.aetherreforged.item.RematchTokenItem::addChestLoot);
         NeoForge.EVENT_BUS.register(net.xuwu.aetherreforged.combat.BossCombatEvents.class);
+        NeoForge.EVENT_BUS.register(net.xuwu.aetherreforged.combat.AetherGearEvents.class);
         NeoForge.EVENT_BUS.register(ArenaProtectionEvents.class);
+        NeoForge.EVENT_BUS.register(net.xuwu.aetherreforged.combat.DawnwingDash.class);
         NeoForge.EVENT_BUS.register(SolarSanctumManager.class);
         NeoForge.EVENT_BUS.register(LunarExpanseManager.class);
         NeoForge.EVENT_BUS.register(DaylightDomeManager.class);

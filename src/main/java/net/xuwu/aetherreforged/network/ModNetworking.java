@@ -340,8 +340,43 @@ public final class ModNetworking {
         PacketDistributor.sendToPlayer(player, new LunarCollapsePayload(slot, start, x, z));
     }
 
+    public record DashRequest(byte left, byte forward) implements CustomPacketPayload {
+        public static final Type<DashRequest> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(
+                AetherReforged.MOD_ID, "dash_request"));
+        public static final StreamCodec<ByteBuf, DashRequest> CODEC = StreamCodec.composite(
+                ByteBufCodecs.BYTE, DashRequest::left, ByteBufCodecs.BYTE, DashRequest::forward, DashRequest::new);
+        @Override public Type<DashRequest> type() { return TYPE; }
+    }
+
+    public record DashSync(int playerId, int max, int cooldown, int debt, float dx, float dz) implements CustomPacketPayload {
+        public static final Type<DashSync> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(
+                AetherReforged.MOD_ID, "dash_sync"));
+        public static final StreamCodec<ByteBuf, DashSync> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, DashSync::playerId, ByteBufCodecs.VAR_INT, DashSync::max,
+                ByteBufCodecs.VAR_INT, DashSync::cooldown, ByteBufCodecs.VAR_INT, DashSync::debt,
+                ByteBufCodecs.FLOAT, DashSync::dx, ByteBufCodecs.FLOAT, DashSync::dz, DashSync::new);
+        @Override public Type<DashSync> type() { return TYPE; }
+    }
+
+    public static void requestDash(int left, int forward) {
+        PacketDistributor.sendToServer(new DashRequest((byte) left, (byte) forward));
+    }
+
+    public static void syncDash(ServerPlayer player, int max, int cooldown, int debt, Vec3 motion) {
+        var msg = new DashSync(player.getId(), max, cooldown, debt, (float) motion.x, (float) motion.z);
+        if (motion.lengthSqr() > 0) PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, msg);
+        else PacketDistributor.sendToPlayer(player, msg);
+    }
+
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("2");
+        registrar.playToServer(DashRequest.TYPE, DashRequest.CODEC, (msg, ctx) ->
+                ctx.enqueueWork(() -> {
+                    if (ctx.player() instanceof ServerPlayer player)
+                        net.xuwu.aetherreforged.combat.DawnwingDash.request(player, msg.left(), msg.forward());
+                }));
+        registrar.playToClient(DashSync.TYPE, DashSync.CODEC, (msg, ctx) ->
+                ctx.enqueueWork(() -> net.xuwu.aetherreforged.client.DashClient.accept(msg)));
         registrar.playToClient(LunarCollapsePayload.TYPE, LunarCollapsePayload.STREAM_CODEC,
                 (payload, ctx) -> ctx.enqueueWork(() -> LunarFinale.start(payload)));
         registrar.playToClient(BossHudSyncPayload.TYPE, BossHudSyncPayload.STREAM_CODEC, (payload, ctx) ->

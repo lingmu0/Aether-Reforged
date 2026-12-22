@@ -11,6 +11,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.xuwu.aetherreforged.compat.AccessoryMode;
 import net.xuwu.aetherreforged.compat.curios.AetherCuriosBridge;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,6 +30,7 @@ public abstract class AccessoriesEventHandlerMixin {
     )
     private static void aetherReforged$deferRightClickEquipToCurios(
             Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResultHolder<ItemStack>> cir) {
+        if (!AccessoryMode.enabled()) return;
         ItemStack stack = player.getItemInHand(hand);
         if (AetherCuriosBridge.isAetherAccessory(stack)) {
             cir.setReturnValue(InteractionResultHolder.pass(stack));
@@ -42,6 +44,7 @@ public abstract class AccessoriesEventHandlerMixin {
     )
     private static void aetherReforged$deferEntityEquipToCurios(
             Player player, InteractionHand hand, Entity entity, CallbackInfoReturnable<InteractionResult> cir) {
+        if (!AccessoryMode.enabled()) return;
         if (AetherCuriosBridge.isAetherAccessory(player.getItemInHand(hand))) {
             cir.setReturnValue(InteractionResult.PASS);
         }
@@ -55,6 +58,7 @@ public abstract class AccessoriesEventHandlerMixin {
     private static void aetherReforged$suppressDuplicateAccessoriesTooltip(
             LivingEntity entity, ItemStack stack, List<Component> tooltip,
             Item.TooltipContext tooltipContext, TooltipFlag tooltipFlag, CallbackInfo ci) {
+        if (!AccessoryMode.enabled()) return;
         if (AetherCuriosBridge.isAetherAccessory(stack)) {
             ci.cancel();
         }

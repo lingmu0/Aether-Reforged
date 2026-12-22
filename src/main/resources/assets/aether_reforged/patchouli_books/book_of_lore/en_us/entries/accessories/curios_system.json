@@ -1,17 +1,17 @@
 {
-  "name": "Curios Slot Migration",
+  "name": "Accessory Slots",
   "icon": "aether:valkyrie_gloves",
   "category": "aether_reforged:accessories",
   "sortnum": 0,
   "pages": [
     {
       "type": "patchouli:text",
-      "title": "Unified Curios System",
-      "text": "All Aether accessories have been migrated onto $(#D49A2A)Curios$(), and redundant Aether/Accessories inventory buttons are hidden.$(br2)Open your inventory and click the Curios icon (or press the accessory hotkey) to equip all Aether accessories. Any items left in old Accessories slots from previous saves are safely migrated into Curios on login."
+      "title": "Choosing a Slot System",
+      "text": "With Curios installed, Aether gear moves to Curios or your inventory on login. Without it, you get a notice and keep Accessories.$(br2)To keep Accessories, set useCurios to false in config/aether_reforged-startup.toml. Unequip gear first. Restart both client and server with matching settings."
     },
     {
       "type": "patchouli:text",
-      "title": "Slot Mapping",
+      "title": "Curios Slot Mapping",
       "text": "$(li)$(l)Hands (×1)$(): All Aether Gloves (melee damage + 5-piece armor sets).$(li)$(l)Necklace (×1)$(): Iron, Golden, Zanite, and Ice Pendants.$(li)$(l)Ring (×2)$(): Iron, Golden, Zanite, and Ice Rings.$(li)$(l)Back (×1)$(): All Aether Capes & Invisibility Cloak.$(li)$(l)Charm (×2)$(): Regeneration Stone, Iron Bubble, Golden Feather, Shield of Repulsion.$(li)$(l)Body (×1)$(): Also accepts Shield of Repulsion."
     }
   ]

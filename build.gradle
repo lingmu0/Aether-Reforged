@@ -94,7 +94,7 @@ repositories {
 dependencies {
     implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
     implementation "maven.modrinth:aether:${aether_version}"
-    implementation "top.theillusivec4.curios:curios-neoforge:${curios_version}"
+    compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}"
     compileOnly "vazkii.patchouli:Patchouli:${patchouli_version}"
     testCompileOnly "vazkii.patchouli:Patchouli:${patchouli_version}"
     compileOnly("io.wispforest:accessories-neoforge:${accessories_compile_version}") {

@@ -18,6 +18,7 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.xuwu.aetherreforged.combat.RemasteredBossEntity;
 import net.xuwu.aetherreforged.core.AetherReforgedConfig;
+import net.xuwu.aetherreforged.core.DungeonOptions;
 import net.xuwu.aetherreforged.core.ModRegistries;
 import net.xuwu.aetherreforged.entity.slider.RemasteredSliderEntity;
 import net.xuwu.aetherreforged.entity.sunspirit.RemasteredSunSpiritEntity;
@@ -146,7 +147,7 @@ public final class ArenaProtectionEvents {
             return;
         }
         Entity entity = event.getEntity();
-        if (entity instanceof Slider vanillaSlider) {
+        if (DungeonOptions.BRONZE.enabled() && entity instanceof Slider vanillaSlider) {
             event.setCanceled(true);
             level.getServer().execute(() -> {
                 RemasteredSliderEntity remastered = ModRegistries.REMASTERED_SLIDER.get().create(level);
@@ -160,7 +161,7 @@ public final class ArenaProtectionEvents {
                     level.addFreshEntity(remastered);
                 }
             });
-        } else if (entity instanceof ValkyrieQueen vanillaQueen) {
+        } else if (DungeonOptions.SILVER.enabled() && entity instanceof ValkyrieQueen vanillaQueen) {
             event.setCanceled(true);
             level.getServer().execute(() -> {
                 RemasteredValkyrieQueenEntity remastered = ModRegistries.REMASTERED_VALKYRIE_QUEEN.get().create(level);
@@ -174,7 +175,7 @@ public final class ArenaProtectionEvents {
                     level.addFreshEntity(remastered);
                 }
             });
-        } else if (entity instanceof SunSpirit vanillaSpirit) {
+        } else if (DungeonOptions.GOLD.enabled() && entity instanceof SunSpirit vanillaSpirit) {
             event.setCanceled(true);
             level.getServer().execute(() -> {
                 RemasteredSunSpiritEntity remastered = ModRegistries.REMASTERED_SUN_SPIRIT.get().create(level);

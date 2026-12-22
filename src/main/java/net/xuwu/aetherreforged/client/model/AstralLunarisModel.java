@@ -2,7 +2,6 @@ package net.xuwu.aetherreforged.client.model;
 
 import net.minecraft.resources.ResourceLocation;
 import net.xuwu.aetherreforged.AetherReforged;
-import net.xuwu.aetherreforged.combat.BossAction;
 import net.xuwu.aetherreforged.entity.lunar.AstralLunarisEntity;
 import software.bernie.geckolib.model.GeoModel;
 
@@ -23,14 +22,7 @@ public class AstralLunarisModel extends GeoModel<AstralLunarisEntity> {
 
     @Override
     public ResourceLocation getTextureResource(AstralLunarisEntity animatable) {
-        if (animatable.getPhase() >= 2) {
-            if (animatable.getActiveActionStage() != BossAction.ActionStage.TRANSITION
-                    // The controller holds its action clock at zero throughout a phase transition.
-                    || animatable.getEclipseProgress() >= 0.42F) {
-                return TEX_P2;
-            }
-        }
-        return TEX_P1;
+        return animatable.getPhase() >= 2 ? TEX_P2 : TEX_P1;
     }
 
     @Override

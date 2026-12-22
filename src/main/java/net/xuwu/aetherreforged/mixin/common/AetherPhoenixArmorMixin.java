@@ -6,6 +6,7 @@ import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.xuwu.aetherreforged.compat.AccessoryMode;
 import net.xuwu.aetherreforged.compat.curios.CuriosSlotReference;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,6 +22,7 @@ public interface AetherPhoenixArmorMixin {
     )
     private static void aetherReforged$quenchPhoenixGlovesInCurios(
             LivingEntity entity, SlotEntryReference slotEntry, ItemStack equippedStack, CallbackInfo ci) {
+        if (!AccessoryMode.enabled()) return;
         if (CuriosSlotReference.isCuriosSlotName(slotEntry.reference().slotName())) {
             ItemStack obsidianGloves = new ItemStack(equippedStack.getItemHolder(), 1, slotEntry.stack().getComponentsPatch());
             CuriosSlotReference.setStack(slotEntry.reference(), obsidianGloves);

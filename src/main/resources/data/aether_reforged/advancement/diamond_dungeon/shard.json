@@ -1,0 +1,31 @@
+{
+  "parent": "aether_reforged:diamond_dungeon/astral_lunaris",
+  "display": {
+    "icon": {
+      "id": "aether_reforged:astral_diamond_shard",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.shard"
+    },
+    "description": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.shard.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "complete": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "aether_reforged:astral_diamond_shard"
+          }
+        ]
+      }
+    }
+  }
+}
