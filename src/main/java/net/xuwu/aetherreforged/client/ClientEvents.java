@@ -66,6 +66,10 @@ public final class ClientEvents {
 
     public static void init(IEventBus modBus) {
         modBus.addListener(ClientEvents::registerRenderers);
+        modBus.addListener(DashClient::register);
+        MinecraftForge.EVENT_BUS.addListener(DashClient::input);
+        MinecraftForge.EVENT_BUS.addListener(DashClient::hud);
+        MinecraftForge.EVENT_BUS.addListener(DashClient::renderEchoes);
         modBus.addListener(ClientEvents::registerDimensionEffects);
         modBus.addListener(SolarPortalRenderer::registerShader);
         modBus.addListener(ValkyrieVfxRenderer::registerBladeShader);
@@ -160,16 +164,21 @@ public final class ClientEvents {
     private static void onEntityJoin(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ClientLevel)) return;
         Entity e = event.getEntity();
+        LunarRenderEntities.join(e);
         if ((e instanceof RemasteredValkyrieQueenEntity || e instanceof ValkyrieSeraphCloneEntity)
                 && !EFFECT_CASTERS.contains(e)) EFFECT_CASTERS.add(e);
     }
 
     private static void onEntityLeave(EntityLeaveLevelEvent event) {
-        if (event.getLevel() instanceof ClientLevel) EFFECT_CASTERS.remove(event.getEntity());
+        if (!(event.getLevel() instanceof ClientLevel)) return;
+        LunarRenderEntities.leave(event.getEntity());
+        EFFECT_CASTERS.remove(event.getEntity());
     }
 
     private static void onUnload(LevelEvent.Unload event) {
         if (!(event.getLevel() instanceof ClientLevel old)) return;
+        LunarRenderEntities.unload(old);
+        DashClient.clear();
         EFFECT_CASTERS.removeIf(e -> e.level() == old);
         // Portal previews have their own dimension handoff and must survive this transition.
         AstralRiftBlockEntityRenderer.clearQueue();
@@ -190,6 +199,7 @@ public final class ClientEvents {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null && !mc.isPaused()) {
+            DashClient.tick(mc);
             for (Entity entity : EFFECT_CASTERS) {
                 if (entity.level() != mc.level || entity.isRemoved()) continue;
                 if (entity instanceof RemasteredValkyrieQueenEntity queen) {
@@ -211,6 +221,8 @@ public final class ClientEvents {
     }
 
     private static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        LunarRenderEntities.clear();
+        DashClient.clear();
         EFFECT_CASTERS.clear();
         ReforgedBossHud.clearAll();
         clearCombatEffects();

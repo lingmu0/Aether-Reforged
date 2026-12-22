@@ -26,6 +26,11 @@
       "item": "aether:cloud_staff",
       "title": "Ranged & Staff Relics",
       "text": "$(li)$(l)Phoenix Bow$(): Fires flaming arrows automatically.$(li)$(l)Lightning Knife$(): Thrown dagger that triggers lightning on impact.$(li)$(l)Cloud Staff$(): Right-click summons two Cloud Minions; left-click commands them to fire snowballs.$(li)$(l)Dart Shooters$(): Rapid-fire Golden, Poison, or Enchanted Darts."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Dungeon Loadouts",
+      "text": "Hit the Slider with a Zanite or Gravitite Pickaxe for the default 1.5x bonus.$(br2)Bring a Flaming Sword or Valkyrie Lance to the Queen.$(br2)Use a Holy Sword when the Sun Spirit loses its shield.$(br2)Take a Vampire Blade and Phoenix Armor into the Diamond Dungeon."
     }
   ]
 }

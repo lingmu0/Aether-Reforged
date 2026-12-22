@@ -48,26 +48,25 @@ public final class GuardianStateVfx {
         LunarSpellShaders.drawImmediateEx(LunarSpellShaders.MODE_GUARD_VOXEL, t * .05F, 1, false,
                 !LunarMirrorWaterRenderer.isRenderingMirror(), false, buf -> {
             var fx = new GuardianVoxels(buf, base);
-            fx.halo(new Vec3(0, .075, 0), 1.12, .042, GOLD, .75F);
+            fx.halo(new Vec3(0, .075, 0), .91, .036, GOLD, .50F);
             var crystal = new GuardianVoxels(buf, new Matrix4f(base).rotateY(.034F * t));
-            for (int i = -4; i <= 4; i++) {
+            for (int i = -3; i <= 3; i++) {
                 int step = Math.abs(i);
-                double half = .59 - step * .115;
+                double half = .46 - step * .115;
                 int color = switch (step) {
                     case 0 -> GOLD;
                     case 1 -> 0x344782;
                     case 2 -> VIOLET;
-                    case 3 -> CYAN;
-                    default -> MOON;
+                    default -> CYAN;
                 };
-                crystal.box(core.add(0, i * .29, 0), half, .145, half, color, .95F);
+                crystal.box(core.add(0, i * .27, 0), half, .135, half, color, .50F);
             }
             for (int i = 0; i < 6; ++i) {
                 float a = i * Mth.PI / 3 + t * .073F;
-                Vec3 node = core.add(.94 * Mth.cos(a), .22 * Mth.sin(t * .15F + i), .94 * Mth.sin(a));
+                Vec3 node = core.add(.76 * Mth.cos(a), .22 * Mth.sin(t * .15F + i), .76 * Mth.sin(a));
                 boolean lit = hp * 3 > i % 3;
-                fx.cube(node, lit ? .104 : .062, lit ? CYAN : 0x475283, .95F);
-                if (lit) fx.box(node, .035, .16, .035, MOON, .9F);
+                fx.cube(node, lit ? .086 : .051, lit ? CYAN : 0x475283, .70F);
+                if (lit) fx.box(node, .028, .13, .028, MOON, .65F);
             }
         });
     }

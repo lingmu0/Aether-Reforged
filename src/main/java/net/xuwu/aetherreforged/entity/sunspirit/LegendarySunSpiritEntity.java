@@ -154,7 +154,6 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
 
     public int frostRadius() { return entityData.get(DATA_FROST_RADIUS); }
 
-    private UUID altarRecipient;
     private static final EntityDataAccessor<Long> DATA_FRACTURE_RESUME =
             SynchedEntityData.defineId(LegendarySunSpiritEntity.class, EntityDataSerializers.LONG);
 
@@ -1706,21 +1705,13 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         syncSolarVisuals();
         this.setMusicState(MUSIC_SILENT);
         resetActiveConstructs();
-
-        if (source.getEntity() instanceof ServerPlayer killer) altarRecipient = killer.getUUID();
-        else if (getKillCredit() instanceof ServerPlayer credited) altarRecipient = credited.getUUID();
     }
 
     private void finishDefeat(ServerLevel sl) {
         this.spawnAtLocation(new ItemStack(AetherItems.GOLD_DUNGEON_KEY.get()));
         this.spawnAtLocation(new ItemStack(ModRegistries.SOLAR_EMBER.get(), 2 + random.nextInt(3)));
         var nearby = getNearbyArenaPlayers(sl);
-        ServerPlayer player = altarRecipient == null ? null : sl.getServer().getPlayerList().getPlayer(altarRecipient);
-        if (player == null || !player.isAlive()) player = nearby.stream()
-                .min(java.util.Comparator.comparingDouble(p -> distanceToSqr(p))).orElse(null);
-        ItemStack altar = new ItemStack(com.aetherteam.aether.block.AetherBlocks.SUN_ALTAR.get());
-        if (player == null) spawnAtLocation(altar);
-        else if (!player.getInventory().add(altar)) player.drop(altar, false);
+        this.spawnAtLocation(new ItemStack(com.aetherteam.aether.block.AetherBlocks.SUN_ALTAR.get()));
         for (ServerPlayer p : nearby) p.sendSystemMessage(Component.translatable("message.aether_reforged.legendary_sun_defeated"));
         if (hasArenaOrigin && SolarSanctumManager.isInSolarSanctum(sl))
             SolarSanctumManager.onLegendaryBossDefeated(sl, arenaOriginX, arenaOriginZ);
@@ -1783,7 +1774,6 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
-        if (altarRecipient != null) tag.putUUID("AltarRecipient", altarRecipient);
         tag.putBoolean("HasOrigin", hasArenaOrigin);
         tag.putInt("ArenaYOffset", arenaYOffset);
         tag.putInt("OriginX", arenaOriginX);
@@ -1802,7 +1792,6 @@ public class LegendarySunSpiritEntity extends RemasteredBossEntity<LegendarySunS
         this.arenaOriginX = tag.getInt("OriginX");
         this.arenaOriginZ = tag.getInt("OriginZ");
         if (hasArenaOrigin) setArenaOrigin(arenaOriginX, arenaOriginZ);
-        if (tag.hasUUID("AltarRecipient")) altarRecipient = tag.getUUID("AltarRecipient");
         if (deathTime > 0) {
             rewardsDropped = true;
             entityData.set(DATA_FINALE_START, level().getGameTime() - deathTime);

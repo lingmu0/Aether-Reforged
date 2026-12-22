@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.xuwu.aetherreforged.client.LunarRenderEntities;
 import net.xuwu.aetherreforged.entity.lunar.AstralPrismEntity;
 import net.xuwu.aetherreforged.entity.lunar.GuardianSkill;
 import net.xuwu.aetherreforged.entity.lunar.StarGuardian;
@@ -56,7 +57,7 @@ public final class GuardianSpellVfx {
         AABB bounds = guard.getBoundingBoxForCulling().inflate(guard.sentinel() ? 2.3 : 1.7);
         if (!guard.isAlive() || guard.isInvisible() || LunarShaderCompat.isRenderingShadowPass()) return bounds;
         if (guard.sentinel()) {
-            for (AstralPrismEntity prism : guard.prisms(guard.level())) {
+            for (AstralPrismEntity prism : LunarRenderEntities.relays(guard)) {
                 bounds = bounds.minmax(prism.getBoundingBox());
             }
         }
@@ -83,7 +84,7 @@ public final class GuardianSpellVfx {
     /** One lunar draw per guard, including its relay links. Mirror passes only read trail history. */
     public static void render(StarGuardian guard, float partial, PoseStack poses, @Nullable Vec3 tip) {
         if (LunarShaderCompat.isRenderingShadowPass() || !guard.isAlive() || guard.isInvisible()) return;
-        List<AstralPrismEntity> prisms = guard.sentinel() ? guard.prisms(guard.level()) : List.of();
+        List<AstralPrismEntity> prisms = guard.sentinel() ? LunarRenderEntities.relays(guard) : List.of();
         GuardianSkill skill = guard.skill();
         float age = guard.skillAge(partial);
         if (prisms.isEmpty() && (skill == NONE || age >= skill.activeUntil() + RELEASE)) return;
@@ -294,8 +295,8 @@ public final class GuardianSpellVfx {
             case NOVA -> {
                 Vec3 focus = center.add(0, .46, 0);
                 Vec3 peak = center.add(0, 3.5 - FLOOR, 0);
-                vox.beam(center, peak, .38 * opacity, VIOLET, .43F * opacity);
-                vox.beam(center, peak, .135 * opacity, MOON, opacity);
+                vox.beam(center, peak, .38 * opacity, VIOLET, .21F * opacity);
+                vox.beam(center, peak, .135 * opacity, MOON, .62F * opacity);
                 vox.sparks(focus, release, radius * .88, 10, VIOLET);
                 vox.star(focus, .84 * opacity, VIOLET, opacity);
             }
@@ -341,9 +342,9 @@ public final class GuardianSpellVfx {
             vox.beam(from, to, .017 + .021 * charge, rgb, opacity * .78F);
             return;
         }
-        vox.beam(from, to, skill.radius(), rgb, opacity * .32F);
-        vox.beam(from, to, skill.radius() * .54, rgb, opacity * .75F);
-        vox.beam(from, to, skill.radius() * .23, MOON, opacity);
+        vox.beam(from, to, skill.radius(), rgb, opacity * .15F);
+        vox.beam(from, to, skill.radius() * .54, rgb, opacity * .36F);
+        vox.beam(from, to, skill.radius() * .23, MOON, opacity * .62F);
         Vec3 offset = side.scale(skill.radius() * .91);
         for (int j = 0; j < 5; j++) {
             Vec3 mid = from.lerp(to, (j + release) / 5);
@@ -388,8 +389,8 @@ public final class GuardianSpellVfx {
         Vec3 chest = new Vec3(0, 1.90, 0);
         for (AstralPrismEntity prism : prisms) {
             Vec3 source = prism.getPosition(partial).subtract(position).add(0, 1.65, 0);
-            vox.beam(source, chest, .064, CYAN, .33F);
-            vox.beam(source, chest, .027, MOON, .84F);
+            vox.beam(source, chest, .064, CYAN, .18F);
+            vox.beam(source, chest, .027, MOON, .54F);
             // One gold star travels inward per healing interval. Tapered blocks point toward the recipient.
             float phase = (ticks % 20) / 20;
             for (int i = 1; i <= 5; i++) {

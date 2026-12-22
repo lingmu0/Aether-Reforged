@@ -1,6 +1,9 @@
 package net.xuwu.aetherreforged.client.compat;
 
-import net.minecraft.ChatFormatting;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.MutableComponent;
+import net.xuwu.aetherreforged.client.DashClient;
+import java.util.regex.Pattern;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -18,7 +21,12 @@ import java.util.Map;
  * armor sets, Curios accessories, and special consumables.
  */
 public final class AetherTooltipHandler {
-    public record Line(String key, ChatFormatting color) {}
+    private static final int GOLD = 0xFFCF78, LILAC = 0xCBB0FF, MINT = 0x88E6C4;
+    private static final int SILVER = 0xBBCEEB, COPPER = 0xF5AD83, ICE = 0x82D7FA;
+    private static final int BODY = 0xE1E5ED, NOTE = 0xABB5CA, DIVIDER = 0x737F99;
+    private static final Pattern DETAILS = Pattern.compile("[+-]?[0-9]+(?:[./][0-9]+)?[%％]?|「[^」]+」");
+
+    public record Line(String key, int accent) {}
 
     private static final Map<ResourceLocation, List<Line>> TOOLTIPS = buildTooltips();
 
@@ -39,11 +47,10 @@ public final class AetherTooltipHandler {
         }
         if (id.equals(aether("book_of_lore"))) {
             boolean patchouliLoaded = ModList.get().isLoaded("patchouli");
-            event.getToolTip().add(Component.translatable(
+            event.getToolTip().add(format(new Line(
                     patchouliLoaded
                             ? "tooltip.aether_reforged.book_of_lore.patchouli"
-                            : "tooltip.aether_reforged.book_of_lore.fallback"
-            ).withStyle(ChatFormatting.AQUA));
+                            : "tooltip.aether_reforged.book_of_lore.fallback", LILAC)));
             return;
         }
         List<Line> lines = TOOLTIPS.get(id);
@@ -52,8 +59,42 @@ public final class AetherTooltipHandler {
         }
         List<Component> tip = event.getToolTip();
         for (Line line : lines) {
-            tip.add(Component.translatable(line.key()).withStyle(line.color()));
+            tip.add(format(line));
         }
+        if (id.getNamespace().equals("aether_reforged") && id.getPath().equals("dawnwing_charm")) {
+            var key = ink("[", DIVIDER).append(DashClient.DASH.getTranslatedKeyMessage().copy()
+                    .withStyle(style -> style.withColor(MINT))).append(ink("]", DIVIDER));
+            tip.add(Component.translatable("tooltip.aether_reforged.dash_key", key)
+                    .withStyle(style -> style.withColor(GOLD)));
+        }
+    }
+
+    private static MutableComponent ink(String text, int color) {
+        return Component.literal(text).withStyle(style -> style.withColor(color));
+    }
+
+    // These translations are static text. Preserve literal percentages and accept either locale's separator.
+    private static Component format(Line line) {
+        String text = Language.getInstance().getOrDefault(line.key()).strip();
+        if (text.startsWith("▸")) text = text.substring(1).stripLeading();
+        int split = text.indexOf('：');
+        if (split < 0) split = text.indexOf(':');
+        int accent = line.accent();
+        int body = accent == NOTE ? NOTE : BODY;
+        var out = ink(accent == NOTE ? "  · " : "◆ ", accent);
+        if (split > 0) {
+            out.append(ink(text.substring(0, split), accent)).append(ink("  |  ", DIVIDER));
+            text = text.substring(split + 1).stripLeading();
+        }
+        var details = DETAILS.matcher(text);
+        int start = 0;
+        while (details.find()) {
+            if (start < details.start()) out.append(ink(text.substring(start, details.start()), body));
+            out.append(ink(details.group(), details.group().startsWith("「") ? LILAC : MINT));
+            start = details.end();
+        }
+        if (start < text.length()) out.append(ink(text.substring(start), body));
+        return out;
     }
 
     private static ResourceLocation aether(String path) {
@@ -64,13 +105,24 @@ public final class AetherTooltipHandler {
         return new ResourceLocation("aether_reforged", path);
     }
 
-    private static List<Line> effect(String key) {
-        return List.of(new Line("tooltip.aether_reforged." + key, ChatFormatting.AQUA));
+    private static int accent(String key) {
+        if (key.startsWith("set_")) return LILAC;
+        return switch (key) {
+            case "bronze_core_shard" -> COPPER;
+            case "valkyrie_plume", "seraph_whistle.1" -> SILVER;
+            case "astral_diamond_shard", "diamond_dungeon_key" -> ICE;
+            case "life_shard", "healing_stone", "white_apple" -> MINT;
+            default -> GOLD;
+        };
     }
 
-    private static List<Line> effect2(String key1, String key2, ChatFormatting secondColor) {
+    private static List<Line> effect(String key) {
+        return List.of(new Line("tooltip.aether_reforged." + key, accent(key)));
+    }
+
+    private static List<Line> effect2(String key1, String key2, int secondColor) {
         return List.of(
-                new Line("tooltip.aether_reforged." + key1, ChatFormatting.AQUA),
+                new Line("tooltip.aether_reforged." + key1, accent(key1)),
                 new Line("tooltip.aether_reforged." + key2, secondColor)
         );
     }
@@ -91,42 +143,42 @@ public final class AetherTooltipHandler {
         Map<ResourceLocation, List<Line>> m = new LinkedHashMap<>();
 
         // --- Curios Accessories ---
-        m.put(aether("regeneration_stone"), effect2("regeneration_stone.1", "regeneration_stone.2", ChatFormatting.GRAY));
+        m.put(aether("regeneration_stone"), effect2("regeneration_stone.1", "regeneration_stone.2", NOTE));
         m.put(aether("iron_bubble"), effect("iron_bubble"));
-        m.put(aether("golden_feather"), effect2("slow_fall", "walk_powder_snow", ChatFormatting.GRAY));
-        m.put(aether("shield_of_repulsion"), effect2("shield_of_repulsion.1", "shield_of_repulsion.2", ChatFormatting.GRAY));
-        m.put(aether("valkyrie_cape"), effect2("slow_fall", "walk_powder_snow", ChatFormatting.GRAY));
+        m.put(aether("golden_feather"), effect2("slow_fall", "walk_powder_snow", NOTE));
+        m.put(aether("shield_of_repulsion"), effect2("shield_of_repulsion.1", "shield_of_repulsion.2", NOTE));
+        m.put(aether("valkyrie_cape"), effect2("slow_fall", "walk_powder_snow", NOTE));
         m.put(aether("agility_cape"), effect("agility_cape"));
-        m.put(aether("invisibility_cloak"), effect2("invisibility_cloak.1", "invisibility_cloak.2", ChatFormatting.GRAY));
+        m.put(aether("invisibility_cloak"), effect2("invisibility_cloak.1", "invisibility_cloak.2", NOTE));
         m.put(aether("swet_cape"), effect("swet_cape"));
 
-        List<Line> iceAccessory = effect2("ice_accessory.1", "ice_accessory.2", ChatFormatting.GRAY);
+        List<Line> iceAccessory = effect2("ice_accessory.1", "ice_accessory.2", NOTE);
         m.put(aether("ice_ring"), iceAccessory);
         m.put(aether("ice_pendant"), iceAccessory);
 
-        List<Line> zaniteAccessory = effect2("zanite_accessory.1", "zanite_accessory.2", ChatFormatting.GRAY);
+        List<Line> zaniteAccessory = effect2("zanite_accessory.1", "zanite_accessory.2", NOTE);
         m.put(aether("zanite_ring"), zaniteAccessory);
         m.put(aether("zanite_pendant"), zaniteAccessory);
 
         List<Line> goldenPiglin = effect("golden_piglin_neutral");
         m.put(aether("golden_ring"), goldenPiglin);
         m.put(aether("golden_pendant"), goldenPiglin);
-        m.put(aether("golden_gloves"), effect2("gloves_punch", "golden_piglin_neutral", ChatFormatting.GOLD));
+        m.put(aether("golden_gloves"), effect2("gloves_punch", "golden_piglin_neutral", GOLD));
 
         m.put(aether("zanite_gloves"), effect("zanite_gloves"));
-        m.put(aether("gravitite_gloves"), effect2("gloves_punch", "set_gravitite", ChatFormatting.GOLD));
-        m.put(aether("valkyrie_gloves"), effect2("gloves_punch", "set_valkyrie", ChatFormatting.GOLD));
-        m.put(aether("neptune_gloves"), effect2("gloves_punch", "set_neptune", ChatFormatting.GOLD));
-        m.put(aether("phoenix_gloves"), effect2("set_phoenix.1", "set_phoenix.2", ChatFormatting.GRAY));
-        m.put(aether("obsidian_gloves"), effect2("gloves_punch", "set_obsidian", ChatFormatting.GOLD));
-        m.put(aether("netherite_gloves"), effect2("gloves_punch", "netherite_fireproof", ChatFormatting.GRAY));
+        m.put(aether("gravitite_gloves"), effect2("gloves_punch", "set_gravitite", GOLD));
+        m.put(aether("valkyrie_gloves"), effect2("gloves_punch", "set_valkyrie", GOLD));
+        m.put(aether("neptune_gloves"), effect2("gloves_punch", "set_neptune", GOLD));
+        m.put(aether("phoenix_gloves"), effect2("set_phoenix.1", "set_phoenix.2", NOTE));
+        m.put(aether("obsidian_gloves"), effect2("gloves_punch", "set_obsidian", GOLD));
+        m.put(aether("netherite_gloves"), effect2("gloves_punch", "netherite_fireproof", NOTE));
 
         // --- Armor Sets ---
         putSet(m, "zanite", effect("armor_zanite"));
         putSet(m, "gravitite", effect("set_gravitite"));
         putSet(m, "valkyrie", effect("set_valkyrie"));
         putSet(m, "neptune", effect("set_neptune"));
-        putSet(m, "phoenix", effect2("set_phoenix.1", "set_phoenix.2", ChatFormatting.GRAY));
+        putSet(m, "phoenix", effect2("set_phoenix.1", "set_phoenix.2", NOTE));
         putSet(m, "obsidian", effect("set_obsidian"));
         m.put(aether("sentry_boots"), effect("sentry_boots"));
 
@@ -157,7 +209,7 @@ public final class AetherTooltipHandler {
         m.put(aether("hammer_of_kingbdogz"), effect("hammer_of_kingbdogz"));
         m.put(aether("phoenix_bow"), effect("phoenix_bow"));
         m.put(aether("lightning_knife"), effect("lightning_knife"));
-        m.put(aether("cloud_staff"), effect2("cloud_staff.1", "cloud_staff.2", ChatFormatting.GRAY));
+        m.put(aether("cloud_staff"), effect2("cloud_staff.1", "cloud_staff.2", NOTE));
         m.put(aether("nature_staff"), effect("nature_staff"));
         m.put(aether("golden_dart_shooter"), effect("dart_shooter"));
         m.put(aether("poison_dart_shooter"), effect("poison_dart_shooter"));
@@ -172,8 +224,13 @@ public final class AetherTooltipHandler {
         m.put(aether("cold_parachute"), effect("cold_parachute"));
         m.put(aether("golden_parachute"), effect("golden_parachute"));
 
-        m.put(reforged("rematch_token"), effect2("rematch_token.1", "rematch_token.2", ChatFormatting.GRAY));
-        m.put(reforged("seraph_whistle"), effect2("seraph_whistle.1", "seraph_whistle.2", ChatFormatting.GRAY));
+        m.put(reforged("rematch_token"), List.of(
+                new Line("tooltip.aether_reforged.rematch_token.1", SILVER),
+                new Line("tooltip.aether_reforged.rematch_token.2", GOLD),
+                new Line("tooltip.aether_reforged.rematch_token.3", ICE),
+                new Line("tooltip.aether_reforged.rematch_cost", NOTE)));
+        m.put(reforged("dawnwing_charm"), effect2("dawnwing_charm", "dawnwing_air", NOTE));
+        m.put(reforged("seraph_whistle"), effect2("seraph_whistle.1", "seraph_whistle.2", NOTE));
         m.put(reforged("bronze_core_shard"), effect("bronze_core_shard"));
         m.put(reforged("valkyrie_plume"), effect("valkyrie_plume"));
         m.put(reforged("solar_ember"), effect("solar_ember"));

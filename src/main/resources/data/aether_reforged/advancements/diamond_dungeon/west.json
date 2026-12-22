@@ -1,0 +1,23 @@
+{
+  "parent": "aether_reforged:diamond_dungeon/discover",
+  "display": {
+    "icon": {
+      "item": "aether_reforged:celestial_crystal_glass"
+    },
+    "title": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.west"
+    },
+    "description": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.west.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "complete": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

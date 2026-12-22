@@ -3,6 +3,8 @@ package net.xuwu.aetherreforged.core;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 public final class AetherReforgedConfig {
+    public static final ForgeConfigSpec.IntValue DASH_CHARGES, DASH_COOLDOWN, DASH_INVULNERABLE, DASH_HUD_RIGHT, DASH_HUD_BOTTOM;
+    public static final ForgeConfigSpec.DoubleValue DASH_DISTANCE;
     public static final ForgeConfigSpec COMMON_SPEC;
 
     public static final ForgeConfigSpec.DoubleValue BOSS_HEALTH_MULTIPLIER;
@@ -188,6 +190,18 @@ public final class AetherReforgedConfig {
                 .define("hitIndicator", false);
         builder.pop();
 
+        builder.push("dash");
+        DASH_CHARGES = builder.comment("Maximum stored dashes / 冲刺次数上限").defineInRange("maxCharges", 2, 1, 8);
+        DASH_DISTANCE = builder.comment("Horizontal distance in blocks / 水平冲刺距离（格）").defineInRange("distance", 3.0, 0.5, 16.0);
+        DASH_INVULNERABLE = builder.comment("Extra invulnerability, 20 ticks per second / 额外无敌时间（刻）")
+                .defineInRange("invulnerableTicks", 0, 0, 200);
+        DASH_COOLDOWN = builder.comment("Ticks per charge, recovered one at a time / 每次充能冷却（刻）")
+                .defineInRange("cooldownTicks", 80, 1, 12000);
+        DASH_HUD_RIGHT = builder.comment("Client HUD offset from right edge / 距离屏幕右侧的像素")
+                .defineInRange("hudRight", 12, 0, 8192);
+        DASH_HUD_BOTTOM = builder.comment("Client HUD offset from bottom edge / 距离屏幕底部的像素")
+                .defineInRange("hudBottom", 38, 0, 8192);
+        builder.pop();
         COMMON_SPEC = builder.build();
     }
 

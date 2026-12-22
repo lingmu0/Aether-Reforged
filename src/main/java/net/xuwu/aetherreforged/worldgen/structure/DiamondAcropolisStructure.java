@@ -87,18 +87,14 @@ public class DiamondAcropolisStructure extends Structure {
         int maxY = context.heightAccessor().getMaxBuildHeight();
 
         // Sample 5x5 core footprint across [-48..+48] to ensure open Aether sky with no floating islands
-        int[] samples = new int[25];
-        int idx = 0;
         for (int gx = -2; gx <= 2; gx++) {
             for (int gz = -2; gz <= 2; gz++) {
                 int sx = cx + gx * 24;
                 int sz = cz + gz * 24;
-                samples[idx++] = context.chunkGenerator().getBaseHeight(
+                int height = context.chunkGenerator().getBaseHeight(
                         sx, sz, Heightmap.Types.WORLD_SURFACE_WG, context.heightAccessor(), context.randomState());
+                if (!DungeonAltitude.isOpenSkyHeight(minY, height)) return Optional.empty();
             }
-        }
-        if (!isOpenSkyFootprint(minY, samples)) {
-            return Optional.empty();
         }
 
         int y = pickOpenSkyY(minY, maxY, context.random());
@@ -131,7 +127,7 @@ public class DiamondAcropolisStructure extends Structure {
 
     @Override
     public StructureType<?> type() {
-        return ModRegistries.DIAMOND_ACROPOLIS_STRUCTURE.get();
+        return ModRegistries.DIAMOND_DUNGEON_STRUCTURE.get();
     }
 
     /** Only touch the intersection of this city and an already loaded chunk. */
@@ -144,14 +140,17 @@ public class DiamondAcropolisStructure extends Structure {
         int minZ = Math.max(pos.getMinBlockZ(), origin.getZ() + CITY_MIN_Z);
         int maxZ = Math.min(pos.getMaxBlockZ(), origin.getZ() + CITY_MAX_Z);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int y = minY; y <= maxY; y++) {
-            if (chunk.getSection(chunk.getSectionIndex(y)).hasOnlyAir()) continue;
-            for (int z = minZ; z <= maxZ; z++) {
-                for (int x = minX; x <= maxX; x++) {
-                    BlockState state = chunk.getBlockState(cursor.set(x, y, z));
-                    if (state.isAir()) continue;
-                    BlockState unlocked = unlockState(state);
-                    if (unlocked != null) level.setBlock(cursor, unlocked, Block.UPDATE_CLIENTS);
+        for (int baseY = minY & ~15; baseY <= maxY; baseY += 16) {
+            var section = chunk.getSection(chunk.getSectionIndex(baseY));
+            if (section.hasOnlyAir() || !section.maybeHas(state -> unlockState(state) != null)) continue;
+            for (int y = Math.max(minY, baseY); y <= Math.min(maxY, baseY + 15); y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    for (int x = minX; x <= maxX; x++) {
+                        BlockState state = section.getBlockState(x & 15, y & 15, z & 15);
+                        if (state.isAir()) continue;
+                        BlockState unlocked = unlockState(state);
+                        if (unlocked != null) level.setBlock(cursor.set(x, y, z), unlocked, Block.UPDATE_CLIENTS);
+                    }
                 }
             }
         }
@@ -213,14 +212,14 @@ public class DiamondAcropolisStructure extends Structure {
         }
 
         public Piece(BlockPos origin, int gx, int gz) {
-            super(ModRegistries.DIAMOND_ACROPOLIS_PIECE.get(), (gx + 1) * 3 + (gz + 1), tileBox(origin, gx, gz));
+            super(ModRegistries.DIAMOND_DUNGEON_PIECE.get(), (gx + 1) * 3 + (gz + 1), tileBox(origin, gx, gz));
             this.origin = origin;
             this.gx = Mth.clamp(gx, -1, 1);
             this.gz = Mth.clamp(gz, -1, 1);
         }
 
         public Piece(StructurePieceSerializationContext ctx, CompoundTag tag) {
-            super(ModRegistries.DIAMOND_ACROPOLIS_PIECE.get(), tag);
+            super(ModRegistries.DIAMOND_DUNGEON_PIECE.get(), tag);
             this.origin = new BlockPos(tag.getInt("OX"), tag.getInt("OY"), tag.getInt("OZ"));
             this.gx = tag.contains("GX") ? Mth.clamp(tag.getInt("GX"), -1, 1) : 0;
             this.gz = tag.contains("GZ") ? Mth.clamp(tag.getInt("GZ"), -1, 1) : 0;
@@ -277,8 +276,11 @@ public class DiamondAcropolisStructure extends Structure {
             BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
             for (int z = minZ; z <= maxZ; z++) {
                 for (int x = minX; x <= maxX; x++) {
-                    for (int y = minY; y <= maxY; y++) {
-                        Tile tile = plan.at(x - origin.getX(), y - origin.getY(), z - origin.getZ());
+                    int dx = x - origin.getX(), dz = z - origin.getZ();
+                    int first = Math.max(minY, origin.getY() + plan.firstY(dx, dz));
+                    int last = Math.min(maxY, origin.getY() + plan.lastY(dx, dz));
+                    for (int y = first; y <= last; y++) {
+                        Tile tile = plan.at(dx, y - origin.getY(), dz);
                         if (tile == Tile.SKIP) continue;
                         cursor.set(x, y, z);
                         if (tile == Tile.AIR && level.isEmptyBlock(cursor)) continue;

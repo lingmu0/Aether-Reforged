@@ -23,9 +23,22 @@ public final class DiamondCityPlan {
 
     private static final Tile[] TILES = Tile.values();
     private final byte[] map = new byte[WIDTH * HEIGHT * (MAX_Z - MIN_Z + 1)];
+    // Signed local Y fits in a byte. Empty columns have first > last.
+    private final byte[] first = new byte[map.length / HEIGHT];
+    private final byte[] last = new byte[map.length / HEIGHT];
     public static final DiamondCityPlan INSTANCE = new DiamondCityPlan();
 
+    public int firstY(int x, int z) {
+        return first[(z - MIN_Z) * WIDTH + x - MIN_X];
+    }
+
+    public int lastY(int x, int z) {
+        return last[(z - MIN_Z) * WIDTH + x - MIN_X];
+    }
+
     private DiamondCityPlan() {
+        java.util.Arrays.fill(first, (byte) (MAX_Y + 1));
+        java.util.Arrays.fill(last, (byte) (MIN_Y - 1));
         foundation(0, LOWER, -5, 34, 19);
         foundation(0, LOWER, -54, 22, 9);
         foundation(0, GALLERY, RIFT_Z, 24, 23);
@@ -104,7 +117,11 @@ public final class DiamondCityPlan {
         if (x < MIN_X || x > MAX_X || y < MIN_Y || y > MAX_Y || z < MIN_Z || z > MAX_Z) {
             throw new IllegalArgumentException("Outside diamond city at " + x + "," + y + "," + z);
         }
-        map[index(x, y, z)] = (byte) tile.ordinal();
+        int column = (z - MIN_Z) * WIDTH + x - MIN_X;
+        map[column * HEIGHT + y - MIN_Y] = (byte) tile.ordinal();
+        // Deliberate AIR writes are part of the plan, including above staircases.
+        if (y < first[column]) first[column] = (byte) y;
+        if (y > last[column]) last[column] = (byte) y;
     }
 
     private void box(int x0, int y0, int z0, int x1, int y1, int z1, Tile tile) {

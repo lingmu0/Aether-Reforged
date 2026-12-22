@@ -53,8 +53,19 @@ abstract class GuardMusicMixin {
         }
     }
 
+    // Direct starts can otherwise overwrite the only reference to a still playing stream.
+    @Inject(method = "startPlaying(Lnet/minecraft/sounds/Music;)V", at = @At("HEAD"))
+    private static void reforged$releasePreviousTrack(Music music, CallbackInfo ci) {
+        if (currentMusic != null) {
+            minecraft.getSoundManager().stop(currentMusic);
+            currentMusic = null;
+        }
+        fade = null;
+    }
+
     @Inject(method = "stopPlaying()V", at = @At("TAIL"))
     private static void reforged$clearFadeOnStop(CallbackInfo ci) {
+        if (nextSongDelay < 0) nextSongDelay = 100;
         fade = null;
     }
 

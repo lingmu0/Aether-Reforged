@@ -1,0 +1,23 @@
+{
+  "parent": "aether_reforged:diamond_dungeon/lunar_expanse",
+  "display": {
+    "icon": {
+      "item": "aether_reforged:diamond_dungeon_key"
+    },
+    "title": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.astral_lunaris"
+    },
+    "description": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.astral_lunaris.desc"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "complete": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

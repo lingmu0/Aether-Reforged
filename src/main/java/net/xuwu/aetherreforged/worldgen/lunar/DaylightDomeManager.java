@@ -42,7 +42,12 @@ public final class DaylightDomeManager {
     public static final double RADIUS_Z = 104.0;
 
     private static final Object LOCK = new Object();
-    private static final Map<Level, Map<BlockPos, Integer>> ACTIVE_DOMES = new IdentityHashMap<>();
+    private static final class Domes {
+        final Map<BlockPos, Integer> anchors = new HashMap<>();
+        Set<BlockPos> snapshot = Set.of();
+    }
+
+    private static final Map<Level, Domes> ACTIVE_DOMES = new IdentityHashMap<>();
     private static final Map<UUID, Long> LAST_NOTIFY_TICK = new ConcurrentHashMap<>();
 
     private DaylightDomeManager() {}
@@ -51,20 +56,24 @@ public final class DaylightDomeManager {
         if (level == null || domeCenter == null) return;
         BlockPos key = domeCenter.immutable();
         synchronized (LOCK) {
-            ACTIVE_DOMES.computeIfAbsent(level, k -> new HashMap<>())
-                    .merge(key, 1, Integer::sum);
+            Domes domes = ACTIVE_DOMES.computeIfAbsent(level, k -> new Domes());
+            if (domes.anchors.merge(key, 1, Integer::sum) == 1) {
+                domes.snapshot = Set.copyOf(domes.anchors.keySet());
+            }
         }
     }
 
     public static void unregisterAnchor(Level level, BlockPos domeCenter) {
         if (level == null || domeCenter == null) return;
         synchronized (LOCK) {
-            Map<BlockPos, Integer> map = ACTIVE_DOMES.get(level);
-            if (map == null) return;
+            Domes domes = ACTIVE_DOMES.get(level);
+            if (domes == null) return;
+            Map<BlockPos, Integer> map = domes.anchors;
             Integer count = map.get(domeCenter);
             if (count == null) return;
             if (count <= 1) {
                 map.remove(domeCenter);
+                domes.snapshot = Set.copyOf(map.keySet());
             } else {
                 map.put(domeCenter, count - 1);
             }
@@ -77,9 +86,8 @@ public final class DaylightDomeManager {
     public static Collection<BlockPos> getActiveDomes(Level level) {
         if (level == null) return Collections.emptyList();
         synchronized (LOCK) {
-            Map<BlockPos, Integer> map = ACTIVE_DOMES.get(level);
-            if (map == null || map.isEmpty()) return Collections.emptyList();
-            return Set.copyOf(map.keySet());
+            Domes domes = ACTIVE_DOMES.get(level);
+            return domes == null ? Collections.emptyList() : domes.snapshot;
         }
     }
 
@@ -144,6 +152,11 @@ public final class DaylightDomeManager {
         return len < 1.0e-6 ? new Vec3(0.0, 0.0, -1.0) : grad.scale(1.0 / len);
     }
 
+    // Keep tracking the anchors for trial effects and deferred chunk unlocks after the dome is gone.
+    private static boolean sealed(Level level, BlockPos center) {
+        return !StarTrials.view(level, center.subtract(StarCircuit.DOME)).open();
+    }
+
     public static boolean isInsideActiveDaytimeDome(Level level, BlockPos pos) {
         if (level == null || AetherTimeHelper.isNight(level)) return false;
         Collection<BlockPos> domes = getActiveDomes(level);
@@ -152,7 +165,7 @@ public final class DaylightDomeManager {
         double y = pos.getY() + 0.5;
         double z = pos.getZ() + 0.5;
         for (BlockPos center : domes) {
-            if (isInsideDome(center, x, y, z)) {
+            if (isInsideDome(center, x, y, z) && sealed(level, center)) {
                 return true;
             }
         }
@@ -175,7 +188,7 @@ public final class DaylightDomeManager {
         double pz = player.getZ();
 
         for (BlockPos center : domes) {
-            if (!isInsideDome(center, px, py, pz)) continue;
+            if (!isInsideDome(center, px, py, pz) || !sealed(level, center)) continue;
 
             Vec3 pushed = pushOutOfDome(center, px, py, pz);
             double targetFootY = pushed.y - player.getBbHeight() * 0.5;
@@ -223,7 +236,7 @@ public final class DaylightDomeManager {
         if (level.isClientSide() || AetherTimeHelper.isNight(level)) return;
 
         for (BlockPos center : getActiveDomes(level)) {
-            if (isInsideDome(center, event.getTargetX(), event.getTargetY(), event.getTargetZ())) {
+            if (isInsideDome(center, event.getTargetX(), event.getTargetY(), event.getTargetZ()) && sealed(level, center)) {
                 event.setCanceled(true);
                 player.displayClientMessage(Component.translatable("message.aether_reforged.diamond_daylight_sealed"), true);
                 level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.0F, 1.35F);

@@ -345,6 +345,8 @@ public final class ModRegistries {
 
     public static final RegistryObject<Item> REMATCH_TOKEN = ITEMS.register("rematch_token",
             () -> new RematchTokenItem(new Item.Properties().rarity(Rarity.RARE)));
+    public static final RegistryObject<Item> DAWNWING_CHARM = ITEMS.register("dawnwing_charm",
+            () -> new com.aetherteam.aether.item.accessories.AccessoryItem(new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)));
     public static final RegistryObject<Item> SERAPH_WHISTLE = ITEMS.register("seraph_whistle",
             () -> new SeraphWhistleItem(new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)));
 
@@ -504,8 +506,8 @@ public final class ModRegistries {
             STRUCTURE_TYPES.register("silver_acropolis", () -> () -> SilverAcropolisStructure.CODEC);
     public static final RegistryObject<StructureType<SolarCitadelStructure>> SOLAR_CITADEL_STRUCTURE =
             STRUCTURE_TYPES.register("solar_citadel", () -> () -> SolarCitadelStructure.CODEC);
-    public static final RegistryObject<StructureType<DiamondAcropolisStructure>> DIAMOND_ACROPOLIS_STRUCTURE =
-            STRUCTURE_TYPES.register("diamond_acropolis", () -> () -> DiamondAcropolisStructure.CODEC);
+    public static final RegistryObject<StructureType<DiamondAcropolisStructure>> DIAMOND_DUNGEON_STRUCTURE =
+            STRUCTURE_TYPES.register("diamond_dungeon", () -> () -> DiamondAcropolisStructure.CODEC);
 
     public static final RegistryObject<StructurePieceType> BRONZE_SANCTUM_PIECE =
             STRUCTURE_PIECES.register("bronze_sanctum_piece", () -> BronzeSanctumStructure.Piece::new);
@@ -525,8 +527,8 @@ public final class ModRegistries {
             STRUCTURE_PIECES.register("silver_acropolis_facade", () -> SilverAcropolisFacadePiece::new);
     public static final RegistryObject<StructurePieceType> SOLAR_CITADEL_PIECE =
             STRUCTURE_PIECES.register("solar_citadel_piece", () -> SolarCitadelStructure.Piece::new);
-    public static final RegistryObject<StructurePieceType> DIAMOND_ACROPOLIS_PIECE =
-            STRUCTURE_PIECES.register("diamond_acropolis_piece", () -> DiamondAcropolisStructure.Piece::new);
+    public static final RegistryObject<StructurePieceType> DIAMOND_DUNGEON_PIECE =
+            STRUCTURE_PIECES.register("diamond_dungeon_piece", () -> DiamondAcropolisStructure.Piece::new);
 
     // --- Creative Tab ---
     public static final RegistryObject<CreativeModeTab> MAIN_TAB = CREATIVE_TABS.register("main",
@@ -536,6 +538,7 @@ public final class ModRegistries {
                     .displayItems((params, output) -> {
                         output.accept(REMATCH_TOKEN.get());
                         output.accept(SERAPH_WHISTLE.get());
+                        output.accept(DAWNWING_CHARM.get());
                         output.accept(BRONZE_CORE_SHARD.get());
                         output.accept(VALKYRIE_PLUME.get());
                         output.accept(SOLAR_EMBER.get());

@@ -41,8 +41,35 @@ public final class StarTrialsTest {
         require(!legacy.closed && legacy.rewardsPlaced, "Legacy players must be able to collect their loot");
     }
 
+    private static void verifyFoundry(BlockPos origin) {
+        StarCircuit before = StarCircuit.SEALED;
+        require(before.checkFurnaces(origin, p -> true) == before, "Powered before the kill");
+        StarCircuit waiting = before.defeated(2);
+        var furnaces = StarCircuit.FURNACES.stream().map(origin::offset).toList();
+        for (BlockPos cold : furnaces) {
+            require(waiting.checkFurnaces(origin, p -> !p.equals(cold)) == waiting, "Partial heat accumulated");
+        }
+        var saved = StarTrials.writeView(waiting);
+        require(StarTrials.readView(saved).needsPower(), "Reload bypassed the furnace puzzle");
+        saved.remove("ForgePowered");
+        require(StarTrials.readView(saved).active() == 2, "Old saves lost an unlocked foundry");
+        StarCircuit lit = waiting.checkFurnaces(origin, furnaces::contains);
+        require(lit.active() == 2 && !lit.open(), "Wrong node activated");
+        StarCircuit restored = StarTrials.readView(StarTrials.writeView(lit));
+        require(restored.checkFurnaces(origin, p -> false).active() == 2, "Cold furnaces relocked east");
+        StarCircuit last = new StarCircuit(0, 1023, true, 0, 0, false);
+        require(!last.open() && last.checkFurnaces(origin, furnaces::contains).open(), "Last node did not lift dome");
+    }
+
     public static void verify() {
+        BlockPos center = new BlockPos(-1024, 145, 512);
+        for (BlockPos node : StarCircuit.NODES) {
+            require(DiamondAdvancements.inside(center, center.offset(node)), "Trial participant outside dungeon");
+        }
+        require(!DiamondAdvancements.inside(center, center.offset(512, 0, 0))
+                && !DiamondAdvancements.inside(center, center.below(100)), "Trial credit leaked to another area");
         verifyRiftCycle();
+        verifyFoundry(center);
         var aether = ResourceLocation.parse("aether:the_aether");
         var overworld = ResourceLocation.parse("minecraft:overworld");
         require(AetherTimeHelper.dayFraction(aether, 18000) == .25
@@ -85,7 +112,7 @@ public final class StarTrialsTest {
         }
         int solutions=0;
         for (int mirrors=0;mirrors<256;mirrors++) {
-            StarCircuit c=new StarCircuit(mirrors,1023,true,0,0);
+            StarCircuit c=new StarCircuit(mirrors,1023,true,0,0,true);
             if (c.open()) solutions++;
             else for (int i=0;i<4;i++)
                 require((c.turn(i).mirrors() & ~(3<<(i*2)))==(mirrors & ~(3<<(i*2))),"Wrong mirror turned");

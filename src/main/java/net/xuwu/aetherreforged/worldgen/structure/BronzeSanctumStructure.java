@@ -487,14 +487,12 @@ public class BronzeSanctumStructure extends Structure {
         int bestDist = Integer.MAX_VALUE;
         int checkY = computeAnchorY(startPos) + 22;
         for (Direction d : dirs) {
-            for (int dist = 48; dist <= 110; dist += 8) {
+            for (int dist = 48; dist <= 110 && dist < bestDist; dist += 8) {
                 int wx = startPos.getX() + d.getStepX() * dist;
                 int wz = startPos.getZ() + d.getStepZ() * dist;
                 if (isOpenAirColumn(ctx, wx, wz, checkY, checkY + 4)) {
-                    if (dist < bestDist) {
-                        bestDist = dist;
-                        bestDir = d;
-                    }
+                    bestDist = dist;
+                    bestDir = d;
                     break;
                 }
             }

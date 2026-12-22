@@ -9,6 +9,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
+import net.xuwu.aetherreforged.worldgen.structure.AercloudDistribution;
 import java.util.Set;
 import net.xuwu.aetherreforged.worldgen.lunar.DaylightDomeManager;
 import net.xuwu.aetherreforged.worldgen.lunar.StarCircuit;
@@ -123,6 +129,12 @@ final class DiamondCityPlanTest {
         state = state.defeated(5).defeated(6).defeated(7).defeated(8);
         require(state.poolWave()==2 && state.active()==0, "Premature second wave clear", null);
         state = state.defeated(9).defeated(2).defeated(1).defeated(0);
+        require(state.active()==4 && state.needsPower(), "Sentinel bypassed furnace puzzle", null);
+        require(new HashSet<>(StarCircuit.FURNACES).size()==4, "Expected four separate blast furnaces", null);
+        for (BlockPos f : StarCircuit.FURNACES) {
+            require(INSTANCE.at(f.getX(), f.getY(), f.getZ()) == FORGE, "Missing furnace", new Cell(f.getX(), f.getY(), f.getZ()));
+        }
+        state = state.checkFurnaces(BlockPos.ZERO, p -> true);
         require(state.active()==6 && !state.open(), "East and pool alone unlocked rift", null);
         for (int i=0; i<4; i++) {
             for (int j=0; j<4 && state.linked()==i; j++) state=state.turn(i);
@@ -176,7 +188,38 @@ final class DiamondCityPlanTest {
         }
     }
 
+    private static void checkAercloudDistribution() {
+        Set<BlockPos> points = new LinkedHashSet<>();
+        var expected = new LinkedHashMap<ChunkPos, Set<BlockPos>>();
+        var actual = new LinkedHashMap<ChunkPos, Set<BlockPos>>();
+        for (int x = -34; x <= 34; x++) {
+            for (int z = -31; z <= 32; z++) {
+                BlockPos pos = new BlockPos(x, 80 + (x * z & 3), z);
+                if ((x + z) % 5 == 0) continue;
+                points.add(pos);
+                expected.computeIfAbsent(new ChunkPos(pos), key -> new HashSet<>());
+                actual.computeIfAbsent(new ChunkPos(pos), key -> new HashSet<>());
+            }
+        }
+        expected.forEach((chunk, bucket) -> {
+            var copy = new LinkedHashSet<>(points);
+            copy.removeIf(pos -> !new ChunkPos(pos).equals(chunk));
+            bucket.addAll(copy);
+        });
+        AercloudDistribution.distribute(actual, points);
+        if (!List.copyOf(expected.keySet()).equals(List.copyOf(actual.keySet()))) {
+            throw new AssertionError("Cloud piece order changed");
+        }
+        expected.forEach((chunk, bucket) -> {
+            if (!List.copyOf(bucket).equals(List.copyOf(actual.get(chunk)))) {
+                throw new AssertionError("Cloud block order changed in " + chunk);
+            }
+        });
+        System.out.println("Cloud partition visits " + points.size() + " / " + (points.size() * actual.size()));
+    }
+
     static void verify() throws IOException {
+        checkAercloudDistribution();
         try (var jar = FileSystems.newFileSystem(Path.of(System.getProperty("reforged.testJar")))) {
             var assets = jar.getPath("/assets/aether_reforged");
             checkTrapAssets(assets, "astral_diamond_stone");
@@ -193,11 +236,17 @@ final class DiamondCityPlanTest {
         }
         checkTrials(seen);
         net.xuwu.aetherreforged.worldgen.lunar.StarTrialsTest.verify();
+        int visited = 0;
         int anchors = 0, chests = 0, stairs = 0, cockatrices = 0, zephyrs = 0;
         for (int z = MIN_Z; z <= MAX_Z; z++) {
             for (int x = MIN_X; x <= MAX_X; x++) {
+                int first = INSTANCE.firstY(x, z), last = INSTANCE.lastY(x, z);
+                visited += Math.max(0, last - first + 1);
                 for (int y = MIN_Y; y <= MAX_Y; y++) {
                     Tile tile = INSTANCE.at(x, y, z);
+                    if (tile != SKIP && (y < first || y > last)) {
+                        throw new AssertionError("Placement skipped " + tile + " at " + new Cell(x, y, z));
+                    }
                     if (clear(tile)) continue;
                     // The outermost corner of each block must lie inside the daytime shield.
                     double dx = Math.abs(x - DaylightDomeManager.DOME_OFFSET_X) + 0.5;
@@ -231,6 +280,9 @@ final class DiamondCityPlanTest {
                 }
             }
         }
+        int volume = (MAX_Y - MIN_Y + 1) * (MAX_X - MIN_X + 1) * (MAX_Z - MIN_Z + 1);
+        if (visited >= volume) throw new AssertionError("No empty volume skipped");
+        System.out.println("Diamond placement cells " + visited + " / " + volume);
         require(cockatrices == 16 && zephyrs == 6,
                 "Unexpected trap layout. Cockatrices " + cockatrices + ", Zephyrs " + zephyrs, null);
         System.out.println("Acropolis traps verified: " + cockatrices + " Cockatrices, " + zephyrs + " Zephyrs");

@@ -101,14 +101,14 @@ public final class DaylightDomeRenderer {
             if (distSq > 440.0 * 440.0) continue;
 
             // 1. Always-visible Diamond Acropolis Trial Circuit (Mirrors, Nodes, Seals, Cross-City Bridges)
+            BlockPos origin = center.subtract(StarCircuit.DOME);
+            StarCircuit state = StarTrials.view(level, origin);
             if (distSq < 210.0 * 210.0) {
-                BlockPos origin = center.subtract(StarCircuit.DOME);
-                StarCircuit state = StarTrials.view(level, origin);
                 AcropolisCircuitVfx.render(level, origin, state, camera, partialTick, poseStack);
             }
 
             // 2. Daytime Radiant Solar Celestial Sanctuary Dome
-            if (barrierAlpha > 0.01F) {
+            if (!state.open() && barrierAlpha > 0.01F) {
                 renderSolarDome(worldMat, cx, cy, cz, cam, player, barrierAlpha, timeSec);
             }
         }

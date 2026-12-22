@@ -371,9 +371,12 @@ public final class StarGuardian extends Skeleton implements GeoEntity {
         }
     }
 
+    public AABB prismRange() {
+        return trialBound() ? new AABB(home()).inflate(10) : getBoundingBox().inflate(32);
+    }
+
     public List<AstralPrismEntity> prisms(Level level) {
-        AABB range = trialBound() ? new AABB(home()).inflate(10) : getBoundingBox().inflate(32);
-        return level.getEntitiesOfClass(AstralPrismEntity.class, range,
+        return level.getEntitiesOfClass(AstralPrismEntity.class, prismRange(),
                 p -> !p.isShattered() && p.ownedBy(getUUID()) && (level.isClientSide() || p.isTemporary()));
     }
 

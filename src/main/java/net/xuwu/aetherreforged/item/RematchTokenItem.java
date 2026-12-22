@@ -121,6 +121,9 @@ public final class RematchTokenItem extends Item {
             if (!LunarExpanseManager.resetForRematch(level, diamond.riftPos())) {
                 return fail(player, stack, "diamond_rift_wait");
             }
+            if (player instanceof ServerPlayer serverPlayer) {
+                net.xuwu.aetherreforged.worldgen.lunar.DiamondAdvancements.REMATCH.award(serverPlayer);
+            }
             player.getCooldowns().addCooldown(this, 20);
             if (!player.isCreative()) stack.shrink(1);
             level.playSound(null, player.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.4F, 1.15F);

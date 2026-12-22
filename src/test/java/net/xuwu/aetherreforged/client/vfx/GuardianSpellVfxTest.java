@@ -70,7 +70,7 @@ public final class GuardianSpellVfxTest {
                     require(line.rgb == color, "Incorrect primary or secondary ray color");
                 } else {
                     require(mesh.beams.size() == 3, "Missing live laser layers");
-                    double[] widths = {1, .54, .23}, alpha = {.32, .75, 1};
+                    double[] widths = {1, .54, .23}, alpha = {.15, .36, .62};
                     for (int layer = 0; layer < 3; layer++) {
                         Beam beam = mesh.beams.get(layer);
                         require(Math.abs(beam.halfWidth - widths[layer] * skill.radius()) < .0001

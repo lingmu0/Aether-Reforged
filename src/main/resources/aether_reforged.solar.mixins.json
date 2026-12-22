@@ -9,9 +9,12 @@
     "HitIndicatorAttackMixin",
     "PlayerPickaxeMixin",
     "SolarChunkMapMixin",
+    "LargeAercloudStructureMixin",
+    "DiamondDungeonSaveMixin",
     "SunAltarBlockMixin",
     "SunAltarPacketMixin",
     "AetherCombatEquipmentMixin",
+    "AetherGlovesMixin",
     "AetherToolEfficiencyMixin",
     "LoreBookItemMixin"
   ],

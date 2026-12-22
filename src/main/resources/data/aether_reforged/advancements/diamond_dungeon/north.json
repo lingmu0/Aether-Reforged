@@ -1,0 +1,23 @@
+{
+  "parent": "aether_reforged:diamond_dungeon/discover",
+  "display": {
+    "icon": {
+      "item": "minecraft:heart_of_the_sea"
+    },
+    "title": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.north"
+    },
+    "description": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.north.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "complete": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

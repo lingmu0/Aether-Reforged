@@ -241,7 +241,12 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
 
     @Override
     public void tick() {
+        Vec3 before = position();
         super.tick();
+        if (level() instanceof ServerLevel server && isAlive() && isBossFight()
+                && (lifecycle == Lifecycle.COMBAT_P1 || lifecycle == Lifecycle.COMBAT_P2)) {
+            crushObstacles(server, before);
+        }
         if (this.level().isClientSide()) {
             if (!this.clientYawInit) {
                 this.clientYawInit = true;
@@ -300,6 +305,35 @@ public class RemasteredSliderEntity extends RemasteredBossEntity<RemasteredSlide
             this.fallbackArenaCenter = this.position();
         }
         return this.fallbackArenaCenter;
+    }
+
+    // The attack controller uses setPos. Sweep the body between ticks so fast slides cannot skip a wall.
+    private void crushObstacles(ServerLevel server, Vec3 before) {
+        if (!net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(server, this)) return;
+        Vec3 end = position();
+        if (before.distanceToSqr(end) > 64.0) before = end; // do not cut through a teleport
+        double half = getBbWidth() * .5 + .001;
+        double height = getBbHeight() + .001;
+        int floor = hasDungeonArena() ? Mth.floor(arenaFloorY()) : server.getMinBuildHeight();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int minY = Math.max(floor, Mth.floor(Math.min(before.y, end.y) + .001));
+        int maxY = Mth.floor(Math.max(before.y, end.y) + height);
+        int maxX = Mth.floor(Math.max(before.x, end.x) + half);
+        int maxZ = Mth.floor(Math.max(before.z, end.z) + half);
+        for (int x = Mth.floor(Math.min(before.x, end.x) - half); x <= maxX; x++) {
+            for (int z = Mth.floor(Math.min(before.z, end.z) - half); z <= maxZ; z++) {
+                if (!server.hasChunkAt(pos.set(x, minY, z))) continue;
+                for (int y = minY; y <= maxY; y++) {
+                    pos.set(x, y, z);
+                    BlockState state = server.getBlockState(pos);
+                    if (state.isAir() || state.liquid() || state.hasBlockEntity()
+                            || state.getDestroySpeed(server, pos) < 0 || !state.canEntityDestroy(server, pos, this)) continue;
+                    AABB contact = new AABB(x - half, y - height, z - half, x + 1 + half, y + 1, z + 1 + half);
+                    if (!contact.contains(before) && !contact.contains(end) && contact.clip(before, end).isEmpty()) continue;
+                    if (net.minecraftforge.event.ForgeEventFactory.onEntityDestroyBlock(this, pos, state)) server.destroyBlock(pos, true, this);
+                }
+            }
+        }
     }
 
     private double arenaFloorY() {

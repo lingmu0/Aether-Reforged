@@ -22,7 +22,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetworking {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(AetherReforged.MOD_ID, "main"), () -> "3", "3"::equals, "3"::equals);
+            new ResourceLocation(AetherReforged.MOD_ID, "main"), () -> "4", "4"::equals, "4"::equals);
     private ModNetworking() {}
 
     public enum BossTheme {
@@ -252,7 +252,51 @@ public final class ModNetworking {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new LunarCollapsePayload(slot, start, x, z));
     }
 
+    public record DashRequest(byte left, byte forward) {
+        static void encode(DashRequest request, FriendlyByteBuf buf) {
+            buf.writeByte(request.left);
+            buf.writeByte(request.forward);
+        }
+        static DashRequest decode(FriendlyByteBuf buf) {
+            return new DashRequest(buf.readByte(), buf.readByte());
+        }
+    }
+
+    public record DashSync(int playerId, int max, int cooldown, int debt, float dx, float dz) {
+        static void encode(DashSync msg, FriendlyByteBuf buf) {
+            buf.writeVarInt(msg.playerId);
+            buf.writeVarInt(msg.max);
+            buf.writeVarInt(msg.cooldown);
+            buf.writeVarInt(msg.debt);
+            buf.writeFloat(msg.dx);
+            buf.writeFloat(msg.dz);
+        }
+        static DashSync decode(FriendlyByteBuf buf) {
+            return new DashSync(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                    buf.readFloat(), buf.readFloat());
+        }
+    }
+
+    public static void requestDash(int left, int forward) {
+        CHANNEL.sendToServer(new DashRequest((byte) left, (byte) forward));
+    }
+
+    public static void syncDash(ServerPlayer player, int max, int cooldown, int debt, Vec3 motion) {
+        var msg = new DashSync(player.getId(), max, cooldown, debt, (float) motion.x, (float) motion.z);
+        if (motion.lengthSqr() > 0) CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), msg);
+        else CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), msg);
+    }
+
     public static void registerPayloads() {
+        CHANNEL.messageBuilder(DashRequest.class, 6, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(DashRequest::encode).decoder(DashRequest::decode)
+                .consumerMainThread((msg, ctx) -> {
+                    ServerPlayer player = ctx.get().getSender();
+                    if (player != null) net.xuwu.aetherreforged.combat.DawnwingDash.request(player, msg.left(), msg.forward());
+                }).add();
+        CHANNEL.messageBuilder(DashSync.class, 7, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(DashSync::encode).decoder(DashSync::decode)
+                .consumerMainThread((msg, ctx) -> net.xuwu.aetherreforged.client.DashClient.accept(msg)).add();
         CHANNEL.messageBuilder(LunarCollapsePayload.class, 5, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(LunarCollapsePayload::encode).decoder(LunarCollapsePayload::decode)
                 .consumerMainThread((msg, context) -> LunarFinale.start(msg)).add();

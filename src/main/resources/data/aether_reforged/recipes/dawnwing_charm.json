@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    { "item": "aether_reforged:valkyrie_plume" },
+    { "item": "aether_reforged:solar_ember" },
+    { "item": "aether_reforged:solar_ember" },
+    { "item": "aether:enchanted_gravitite" }
+  ],
+  "result": { "item": "aether_reforged:dawnwing_charm", "count": 1 }
+}

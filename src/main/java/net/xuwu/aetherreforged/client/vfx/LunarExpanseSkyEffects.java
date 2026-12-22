@@ -17,7 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.xuwu.aetherreforged.AetherReforged;
-import net.xuwu.aetherreforged.entity.lunar.AstralLunarisEntity;
+import net.xuwu.aetherreforged.client.LunarRenderEntities;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 
@@ -121,11 +121,7 @@ public final class LunarExpanseSkyEffects extends DimensionSpecialEffects {
             lastEclipseDimHash = dimHash;
         }
 
-        float target = 0.0F;
-        for (AstralLunarisEntity boss : mc.level.getEntitiesOfClass(
-                AstralLunarisEntity.class, mc.player.getBoundingBox().inflate(128.0))) {
-            target = Math.max(target, boss.getEclipseProgress());
-        }
+        float target = LunarRenderEntities.eclipseProgress(mc.level, mc.player.getBoundingBox().inflate(128.0));
         target = Mth.clamp(target, 0.0F, 1.0F);
 
         long now = System.nanoTime();

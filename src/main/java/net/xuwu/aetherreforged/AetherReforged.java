@@ -28,13 +28,16 @@ public final class AetherReforged {
         LOGGER.info("Initializing Aether: Reforged ({})", MOD_ID);
 
         net.minecraftforge.fml.ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, AetherReforgedConfig.COMMON_SPEC);
+        net.xuwu.aetherreforged.core.DungeonOptions.init(modEventBus);
         ModRegistries.registerAll(modEventBus);
         modEventBus.addListener(ModRegistries::registerAttributes);
         ModNetworking.registerPayloads();
 
         MinecraftForge.EVENT_BUS.addListener(net.xuwu.aetherreforged.item.RematchTokenItem::addChestLoot);
         MinecraftForge.EVENT_BUS.register(net.xuwu.aetherreforged.combat.BossCombatEvents.class);
+        MinecraftForge.EVENT_BUS.register(net.xuwu.aetherreforged.combat.AetherGearEvents.class);
         MinecraftForge.EVENT_BUS.register(ArenaProtectionEvents.class);
+        MinecraftForge.EVENT_BUS.register(net.xuwu.aetherreforged.combat.DawnwingDash.class);
         MinecraftForge.EVENT_BUS.register(SolarSanctumManager.class);
         MinecraftForge.EVENT_BUS.register(LunarExpanseManager.class);
         MinecraftForge.EVENT_BUS.register(DaylightDomeManager.class);

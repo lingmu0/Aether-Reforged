@@ -592,6 +592,13 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
         this.throneYaw = yaw;
         this.throneArenaCenter = arenaCenter;
         this.setDungeon(new BossRoomTracker<>(this, seat, bounds, new ArrayList<>()));
+        this.setPos(throneSeat(seat));
+    }
+
+    // Keep the saved room anchor unchanged so existing thrones get the same correction.
+    private Vec3 throneSeat(Vec3 anchor) {
+        Direction back = Direction.fromYRot(this.throneYaw).getOpposite();
+        return anchor.add(back.getStepX(), 1.0, back.getStepZ());
     }
 
     @Override
@@ -1095,7 +1102,7 @@ public class RemasteredValkyrieQueenEntity extends RemasteredBossEntity<Remaster
         super.serverBossTick();
         if (!this.isBossFight()) {
             if (this.entityData.get(DATA_THRONE) && this.getDungeon() != null) {
-                Vec3 seat = this.getDungeon().originCoordinates();
+                Vec3 seat = throneSeat(this.getDungeon().originCoordinates());
                 if (!this.getNavigation().isDone()) {
                     this.getNavigation().stop();
                 }

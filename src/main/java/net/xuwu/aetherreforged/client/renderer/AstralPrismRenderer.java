@@ -19,13 +19,11 @@ import net.xuwu.aetherreforged.client.vfx.LunarShaderCompat;
 import net.xuwu.aetherreforged.client.vfx.LunarSpellShaders;
 import net.xuwu.aetherreforged.client.vfx.LunarVoxelFx;
 import net.xuwu.aetherreforged.client.vfx.LunarVoxelMeshes;
-import net.xuwu.aetherreforged.entity.lunar.AstralLunarisEntity;
+import net.xuwu.aetherreforged.client.LunarRenderEntities;
 import net.xuwu.aetherreforged.entity.lunar.AstralPrismEntity;
-import net.xuwu.aetherreforged.entity.lunar.LunarCrescentWaveEntity;
 import net.xuwu.aetherreforged.worldgen.lunar.LunarExpanseManager;
 import org.joml.Matrix4f;
 
-import java.util.List;
 import java.util.WeakHashMap;
 
 /**
@@ -114,19 +112,15 @@ public class AstralPrismRenderer extends EntityRenderer<AstralPrismEntity> {
         Vec3 mirrorWorld = myPos.add(mirrorLocalCenter);
 
         Vec3 bossPos = null;
-        List<AstralLunarisEntity> bosses = entity.level().getEntitiesOfClass(
-                AstralLunarisEntity.class, new AABB(myPos, myPos).inflate(56.0), AstralLunarisEntity::isAlive);
-        if (!bosses.isEmpty()) {
-            AstralLunarisEntity b = bosses.get(0);
+        AABB bounds = new AABB(myPos, myPos).inflate(56.0);
+        var b = LunarRenderEntities.boss(entity.level(), bounds);
+        if (b != null) {
             bossPos = new Vec3(Mth.lerp(pt, b.xo, b.getX()), Mth.lerp(pt, b.yo, b.getY()) + 2.4, Mth.lerp(pt, b.zo, b.getZ()));
         }
 
         Vec3 moonPos = null;
-        List<LunarCrescentWaveEntity> moons = entity.level().getEntitiesOfClass(
-                LunarCrescentWaveEntity.class, new AABB(myPos, myPos).inflate(56.0),
-                m -> m.isAlive() && m.getMode() == LunarCrescentWaveEntity.MODE_FALLING_MOON);
-        if (!moons.isEmpty()) {
-            LunarCrescentWaveEntity m = moons.get(0);
+        var m = LunarRenderEntities.fallingMoon(entity.level(), bounds);
+        if (m != null) {
             moonPos = new Vec3(Mth.lerp(pt, m.xo, m.getX()), Mth.lerp(pt, m.yo, m.getY()), Mth.lerp(pt, m.zo, m.getZ()));
         }
 
@@ -259,13 +253,8 @@ public class AstralPrismRenderer extends EntityRenderer<AstralPrismEntity> {
                 Mth.lerp(pt, entity.xo, entity.getX()),
                 Mth.lerp(pt, entity.yo, entity.getY()),
                 Mth.lerp(pt, entity.zo, entity.getZ()));
-        List<LunarCrescentWaveEntity> moons = entity.level().getEntitiesOfClass(
-                LunarCrescentWaveEntity.class,
-                new AABB(myPos, myPos).inflate(44.0),
-                m -> m.isAlive() && m.getMode() == LunarCrescentWaveEntity.MODE_FALLING_MOON);
-        if (moons.isEmpty()) return;
-
-        LunarCrescentWaveEntity moon = moons.get(0);
+        var moon = LunarRenderEntities.fallingMoon(entity.level(), new AABB(myPos, myPos).inflate(44.0));
+        if (moon == null) return;
         Vec3 targetPos = new Vec3(
                 Mth.lerp(pt, moon.xo, moon.getX()),
                 Mth.lerp(pt, moon.yo, moon.getY()),
@@ -301,13 +290,8 @@ public class AstralPrismRenderer extends EntityRenderer<AstralPrismEntity> {
                 Mth.lerp(pt, entity.xo, entity.getX()),
                 Mth.lerp(pt, entity.yo, entity.getY()),
                 Mth.lerp(pt, entity.zo, entity.getZ()));
-        List<AstralPrismEntity> neighbors = entity.level().getEntitiesOfClass(
-                AstralPrismEntity.class,
-                new AABB(myPos, myPos).inflate(36.0),
-                p -> p != entity && p.isAlive() && !p.isShattered() && p.isCatalyst() && p.getSlotIndex() == nextSlot);
-        if (neighbors.isEmpty()) return;
-
-        AstralPrismEntity other = neighbors.get(0);
+        var other = LunarRenderEntities.neighbor(entity, nextSlot, new AABB(myPos, myPos).inflate(36.0));
+        if (other == null) return;
         Vec3 otherPos = new Vec3(
                 Mth.lerp(pt, other.xo, other.getX()),
                 Mth.lerp(pt, other.yo, other.getY()),

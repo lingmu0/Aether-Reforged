@@ -336,6 +336,17 @@ public class AstralLunarisEntity extends RemasteredBossEntity<AstralLunarisEntit
         }
     }
 
+    private static final double PURSUIT_RANGE = 96.0;
+
+    private boolean canPursue(LivingEntity target) {
+        return BossTargets.canHit(this, target) && !(target instanceof AstralLunarisEntity)
+                && distanceToSqr(target) <= PURSUIT_RANGE * PURSUIT_RANGE;
+    }
+
+    private boolean hasMobChallenger() {
+        return hasAssignedOpponent() && canPursue(getTarget());
+    }
+
     @Override
     protected void serverBossTick() {
         super.serverBossTick();
@@ -352,9 +363,11 @@ public class AstralLunarisEntity extends RemasteredBossEntity<AstralLunarisEntit
         }
         tickDelayedHazards(sl);
 
+        // A mod-assigned challenger takes priority over proximity and needs no player in the arena.
+        if (!isBossFight() && hasMobChallenger()) startBossEncounter(null);
         if (!isBossFight()) {
             Player nearby = sl.getNearestPlayer(getX(), getY(), getZ(), 42.0,
-                    e -> e instanceof Player p && p.isAlive() && !p.isCreative() && !p.isSpectator());
+                    e -> e instanceof Player p && BossTargets.canHit(this, p));
             if (nearby != null) {
                 startBossEncounter(nearby);
             } else {
@@ -365,15 +378,14 @@ public class AstralLunarisEntity extends RemasteredBossEntity<AstralLunarisEntit
         }
 
         LivingEntity target = getTarget();
-        if (target == null || !target.isAlive() || target.isSpectator()
-                || (target instanceof Player p && p.isCreative())
-                || distanceToSqr(target) > 96.0 * 96.0) {
-            Player next = sl.getNearestPlayer(getX(), getY(), getZ(), 96.0,
-                    e -> e instanceof Player p && p.isAlive() && !p.isCreative() && !p.isSpectator());
-            setTarget(next);
-            target = next;
+        if (!canPursue(target)) {
+            Player next = sl.getNearestPlayer(getX(), getY(), getZ(), PURSUIT_RANGE,
+                    e -> e instanceof Player p && BossTargets.canHit(this, p));
+            if (target != next) setTarget(next);
+            // A target-change listener may cancel the assignment or redirect it to a mob.
+            target = getTarget();
         }
-        if (target == null && !BossTargets.hasMobTarget(this)) {
+        if (!canPursue(target)) {
             abortActiveSkillOnTargetLost(sl);
             targetEclipse = getPhase() >= 2 ? 0.45F : 0.0F;
             setDeltaMovement(getDeltaMovement().scale(0.8));
@@ -1716,9 +1728,11 @@ public class AstralLunarisEntity extends RemasteredBossEntity<AstralLunarisEntit
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (level().isClientSide()) return super.hurt(source, amount);
-        if (!isBossFight() && source.getEntity() instanceof Player p && !p.isCreative()) {
-            startBossEncounter(p);
+        if (level().isClientSide() || source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) {
+            return super.hurt(source, amount);
+        }
+        if (!isBossFight() && source.getEntity() instanceof Player p && BossTargets.canHit(this, p)) {
+            startBossEncounter(hasMobChallenger() ? null : p);
         }
         BossAction active = actionController.getCurrentAction();
 
@@ -1841,7 +1855,7 @@ public class AstralLunarisEntity extends RemasteredBossEntity<AstralLunarisEntit
         activeTwinWaves.clear();
         if (LunarExpanseManager.isInLunarExpanse(sl)) {
             int slot = lunarSlotIndex >= 0 ? lunarSlotIndex : LunarExpanseManager.nearestSlotIndex(getX());
-            LunarExpanseManager.onBossDefeated(sl, slot, getX(), getZ());
+            LunarExpanseManager.onBossDefeated(sl, slot, getUUID(), getX(), getZ());
         }
     }
 

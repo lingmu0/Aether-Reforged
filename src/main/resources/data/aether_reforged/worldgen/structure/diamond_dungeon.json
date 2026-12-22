@@ -1,5 +1,5 @@
 {
-  "type": "aether_reforged:diamond_acropolis",
+  "type": "aether_reforged:diamond_dungeon",
   "biomes": "#aether:is_aether",
   "step": "surface_structures",
   "spawn_overrides": {},

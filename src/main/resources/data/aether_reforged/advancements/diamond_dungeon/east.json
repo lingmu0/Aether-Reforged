@@ -1,0 +1,23 @@
+{
+  "parent": "aether_reforged:diamond_dungeon/discover",
+  "display": {
+    "icon": {
+      "item": "minecraft:shield"
+    },
+    "title": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.east"
+    },
+    "description": {
+      "translate": "advancement.aether_reforged.diamond_dungeon.east.desc"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "complete": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

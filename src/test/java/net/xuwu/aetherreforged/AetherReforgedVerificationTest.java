@@ -70,6 +70,8 @@ import java.util.zip.ZipFile;
 public final class AetherReforgedVerificationTest {
     public static void main(String[] args) throws Exception {
         testCombatGeometry();
+        net.xuwu.aetherreforged.core.DungeonAndDashTest.verify();
+        net.xuwu.aetherreforged.combat.AetherGearTest.verify();
         verifyBossNames();
         var budget = new net.xuwu.aetherreforged.combat.BossDamageBudget();
         assertTrue(budget.limit(0, 24, 25, 20) == 24, "First hit");
@@ -80,6 +82,13 @@ public final class AetherReforgedVerificationTest {
         assertTrue(budget.limit(5, 100, 25, 20) == 25, "Reset capacity");
         assertTrue(budget.distanceFactor(16,16) == 1 && budget.distanceFactor(20,16) == .5F
                 && budget.distanceFactor(24,16) == 0, "Distance falloff");
+        var lunaris = net.xuwu.aetherreforged.core.AetherReforgedConfig.DIAMOND;
+        assertTrue(lunaris.rangeEnabled == null && lunaris.range == null,
+                "Astral Lunaris must accept ranged attacks without distance falloff");
+        assertTrue(lunaris.capEnabled.getDefault() && lunaris.dynamicEnabled.getDefault()
+                        && lunaris.percentEnabled.getDefault() && lunaris.hitCap.getDefault() == 45.0
+                        && lunaris.recovery.getDefault() == 36.0 && lunaris.percent.getDefault() == 0.05,
+                "Unexpected Astral Lunaris combat defaults");
         verifyEncounterGeometry();
         verifyLegendarySunSpiritFixes();
         net.xuwu.aetherreforged.client.vfx.ExcaliburIgnitionTest.verify();
@@ -414,7 +423,12 @@ public final class AetherReforgedVerificationTest {
                 assertTrue(program.contains(" " + name + ";"), "Missing solar preview uniform " + name);
             }
         }
-        Path dataAether = res.resolve("data/aether/worldgen/structure");
+        Path dungeons = res.resolve("dungeons");
+        for (String tier : List.of("bronze", "silver", "gold")) {
+            assertTrue(Files.isRegularFile(dungeons.resolve(tier + "/pack.mcmeta"))
+                    && !Files.exists(res.resolve("data/aether/worldgen/structure/" + tier + "_dungeon.json")),
+                    "Unexpected permanent structure override " + tier);
+        }
 
         // 1. Validate BossRush Slider standalone 3D models (22 JSONs) & textures + BossRush Sun Spirit (26 JSONs) & Solar Sanctum dimension/arena
         verifyBossRushSliderAssets(assets);
@@ -455,9 +469,9 @@ public final class AetherReforgedVerificationTest {
         }
 
         // 3. Validate Aether dungeon structure overrides & exact 1:1 BossRush Bronze Arena NBT
-        verifyStructureOverride(dataAether.resolve("bronze_dungeon.json"), "aether_reforged:bronze_sanctum");
-        verifySilverThroneRoom(res, dataAether.resolve("silver_dungeon.json"));
-        verifyStructureOverride(dataAether.resolve("gold_dungeon.json"), "aether_reforged:solar_citadel");
+        verifyStructureOverride(dungeons.resolve("bronze/data/aether/worldgen/structure/bronze_dungeon.json"), "aether_reforged:bronze_sanctum");
+        verifySilverThroneRoom(res, dungeons.resolve("silver/data/aether/worldgen/structure/silver_dungeon.json"));
+        verifyStructureOverride(dungeons.resolve("gold/data/aether/worldgen/structure/gold_dungeon.json"), "aether_reforged:solar_citadel");
         verifyBronzeArenaNbt(res.resolve("data/aether_reforged/structures/bronze_sanctum_arena.nbt"));
 
         // 4. Validate Bedrock/GeckoLib animation pitch signs (prevent backwards-arm / double-wing regression!)
@@ -678,7 +692,7 @@ public final class AetherReforgedVerificationTest {
         assertTrue(inputs.equals(Set.of("aether_reforged:bronze_core_shard", "aether_reforged:valkyrie_plume",
                 "aether:enchanted_dart_shooter")) && recipe.getAsJsonObject("result").get("item")
                 .getAsString().equals("aether_reforged:seraph_whistle"), "Wrong feather shooter recipe");
-        var placement = readJson(res.resolve("data/aether/worldgen/structure_set/bronze_dungeon.json"))
+        var placement = readJson(res.resolve("dungeons/bronze/data/aether/worldgen/structure_set/bronze_dungeon.json"))
                 .getAsJsonObject("placement");
         assertTrue(placement.get("spacing").getAsInt() > Math.max(6, placement.get("separation").getAsInt()),
                 "Bronze dungeon spacing should be larger than the original");
@@ -1105,7 +1119,7 @@ public final class AetherReforgedVerificationTest {
                     boolean vanilla = mod.equals("vanilla") || mod.equals("sodiumdynamiclights");
                     for (var entry : config.getAsJsonArray("client")) {
                         String name = entry.getAsString();
-                        boolean common = java.util.Set.of("BossHealthOverlayMixin", "GuardMusicMixin", "MinecraftMixin", "LightTextureAccessor").contains(name);
+                        boolean common = java.util.Set.of("BossHealthOverlayMixin", "GuardMusicMixin", "MusicManagerMixin", "MinecraftMixin", "LightTextureAccessor").contains(name);
                         assertTrue(plugin.shouldApplyMixin("", config.get("package").getAsString() + "." + name) == (vanilla || common),
                                 "Unexpected terrain hook selection for " + mod + " / " + name);
                     }
@@ -1805,8 +1819,8 @@ public final class AetherReforgedVerificationTest {
         JsonObject lunarType = readJson(res.resolve("data/aether_reforged/dimension_type/lunar_expanse.json"));
         assertTrue("aether_reforged:lunar_expanse".equals(lunarType.get("effects").getAsString())
                 && lunarType.get("fixed_time").getAsInt() == 18000, "lunar_expanse sky effects & fixed midnight");
-        readJson(res.resolve("data/aether_reforged/worldgen/structure/diamond_acropolis.json"));
-        readJson(res.resolve("data/aether_reforged/worldgen/structure_set/diamond_acropolis.json"));
+        readJson(res.resolve("data/aether_reforged/worldgen/structure/diamond_dungeon.json"));
+        readJson(res.resolve("data/aether_reforged/worldgen/structure_set/diamond_dungeon.json"));
         readJson(res.resolve("data/aether_reforged/loot_tables/chests/diamond_dungeon.json"));
         readJson(res.resolve("data/aether_reforged/loot_tables/chests/diamond_dungeon_reward.json"));
 

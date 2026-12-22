@@ -12,7 +12,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -66,14 +68,18 @@ public final class StarTrials extends SavedData {
         tag.putInt("Mirrors", state.mirrors());
         tag.putInt("Defeated", state.defeated());
         tag.putBoolean("Started", state.poolStarted());
+        tag.putBoolean("ForgePowered", state.forgePowered());
         tag.putLong("Guide", state.guideUntil());
         tag.putLong("Opened", state.openedAt());
         return tag;
     }
 
     static StarCircuit readView(CompoundTag tag) {
-        return new StarCircuit(tag.getInt("Mirrors"), tag.getInt("Defeated"), tag.getBoolean("Started"),
-                tag.getLong("Guide"), tag.getLong("Opened"));
+        int defeated = tag.getInt("Defeated");
+        // Previously the sentinel alone permanently activated the east node.
+        boolean powered = tag.contains("ForgePowered") ? tag.getBoolean("ForgePowered") : (defeated & SENTINEL) != 0;
+        return new StarCircuit(tag.getInt("Mirrors"), defeated, tag.getBoolean("Started"),
+                tag.getLong("Guide"), tag.getLong("Opened"), powered);
     }
 
     @Override
@@ -136,6 +142,7 @@ public final class StarTrials extends SavedData {
 
     // Reuse the existing five chunk-tracked anchors. Neither lookup loads a remote wing.
     public static StarCircuit view(Level level, BlockPos origin) {
+        if (level instanceof ServerLevel server) return get(server).city(server, origin).state;
         for (BlockPos p : ANCHORS) {
             BlockPos at = origin.offset(p);
             if (level.hasChunkAt(at) && level.getBlockEntity(at) instanceof DaylightBarrierBlockEntity be
@@ -166,6 +173,7 @@ public final class StarTrials extends SavedData {
     private void change(ServerLevel level, BlockPos origin, City city, StarCircuit state) {
         int gained = state.active() & ~city.state.active();
         if (gained != 0) {
+            DiamondAdvancements.trial(level, origin, gained, state.open());
             int n = Integer.numberOfTrailingZeros(gained);
             announce(level, origin, switch(n) { case 0 -> "west"; case 1 -> "east"; default -> "north"; });
             BlockPos nodePos = origin.offset(NODES.get(n));
@@ -202,7 +210,7 @@ public final class StarTrials extends SavedData {
         int mask = city.state.active();
         var names = Component.empty();
         for (int i=0; i<3; i++) if ((mask & (1<<i)) == 0)
-            names.append("  ").append(message("node"+i));
+            names.append("  ").append(message(i == 1 && city.state.needsPower() ? "furnaces" : "node"+i));
         player.displayClientMessage(message("locked", 3-Integer.bitCount(mask), names), true);
         level.playSound(null, rift, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1, 0.72F);
         data.change(level, origin, city, city.state.guide(level.getGameTime()+360));
@@ -257,14 +265,27 @@ public final class StarTrials extends SavedData {
         }
     }
 
+    private static boolean burning(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) return false;
+        var state = level.getBlockState(pos);
+        return state.is(Blocks.BLAST_FURNACE) && state.getValue(AbstractFurnaceBlock.LIT);
+    }
+
     @SubscribeEvent
     public static void tick(LevelTickEvent event) {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
-        if (!(event.level instanceof ServerLevel level) || level.getGameTime()%10 != 0) return;
+        if (!(event.level instanceof ServerLevel level)) return;
+        boolean maintenance = level.getGameTime() % 10 == 0;
         for (BlockPos center : DaylightDomeManager.getActiveDomes(level)) {
             BlockPos origin = center.subtract(DOME);
             StarTrials data = get(level);
             City city = data.city(level, origin);
+            // Even one tick of overlap counts. No block reads before the kill or after activation.
+            if (city.state.needsPower()) {
+                StarCircuit next = city.state.checkFurnaces(origin, pos -> burning(level, pos));
+                if (next != city.state) data.change(level, origin, city, next);
+            }
+            if (!maintenance) continue;
             sync(level, origin, city.state);
             if (!city.pendingUnlock.isEmpty()) data.unlockLoadedChunks(level, origin, city);
             if (city.state.open() || !AetherTimeHelper.isNight(level)) continue;
@@ -347,6 +368,7 @@ public final class StarTrials extends SavedData {
         City city = data.cities.get(origin);
         city.owners[slot] = null;
         StarCircuit next = city.state.defeated(slot);
+        if (slot == 2) announce(level, origin, "energy");
         if (slot < 2 && next.cleared(PATROL)) announce(level, origin, "solve");
         if (city.state.poolWave() == 1 && next.poolWave() == 2) {
             city.nextWave = level.getGameTime()+50;

@@ -204,6 +204,7 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
             buildBossArenaShellAndFloor(level, box, p);
             buildElevatedThroneAndTreasureVault(level, box, p, random);
             buildGuardPillarsAndDoorway(level, box, p);
+            buildWingGallery(level, box, p);
         }
 
         // 3. Upper Cathedral Gable Roof, 4 Corner Bell-Spires, and Central Celestial Glass Lantern Cupola (Y=27..42)
@@ -367,6 +368,60 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         }
     }
 
+    // One half of the Valkyrie emblem. The same cut feathers appear above the throne and in the floor.
+    private static final String[] WING = {
+            "          *",
+            "       ***+",
+            "    ***++* ",
+            "  **+++**  ",
+            " *+++**++* ",
+            "*++**++**  ",
+            "+**++**+*  ",
+            " ++**+**   ",
+            "  * ***    "
+    };
+
+    private void buildWingGallery(WorldGenLevel level, BoundingBox box, Palette p) {
+        for (int side : new int[]{-1, 1}) {
+            // Glass feathers with a stepped luminous rim, one block in front of the rear wall.
+            for (int row = 0; row < WING.length; row++) {
+                for (int col = 0; col < WING[row].length(); col++) {
+                    char pixel = WING[row].charAt(col);
+                    if (pixel == ' ') continue;
+                    int x = side < 0 ? 11 - col : 20 + col;
+                    setLocal(level, box, x, 20 - row, -9, pixel == '*' ? p.lockedLight : p.lockedQuicksoilGlass);
+                }
+            }
+
+            // Recessed arcades between the upper windows. Keep guard landings and the flying lane clear.
+            int wall = side < 0 ? ARENA_MIN_X + 1 : ARENA_MAX_X - 1;
+            for (int z = -7; z <= 25; z += 8) {
+                for (int y = 12; y <= 22; y++) {
+                    setLocal(level, box, wall, y, z, y == 22 ? p.lockedPillarTop
+                            : y == 12 ? p.lockedLight : p.lockedPillar);
+                }
+                for (int i = 1; i <= 4; i++) {
+                    int y = 21 + Math.min(i, 3);
+                    if (z - i > ARENA_MIN_Z) setLocal(level, box, wall, y, z - i, p.lockedAngelic);
+                    if (z + i < ARENA_MAX_Z) setLocal(level, box, wall, y, z + i, p.lockedAngelic);
+                }
+            }
+
+            // Pendant lanterns line the galleries, clear of the oculus and high above the six perches.
+            int x = side < 0 ? 3 : 28;
+            for (int z : GUARD_PILLAR_Z) {
+                for (int y = 23; y <= 25; y++) setLocal(level, box, x, y, z, p.lockedAngelicWall);
+                setLocal(level, box, x, 22, z, p.lockedPillarTop);
+                setLocal(level, box, x, 21, z, p.lockedLight);
+                setLocal(level, box, x, 20, z, p.lockedAngelicSlab);
+                for (int d : new int[]{-1, 1}) {
+                    setLocal(level, box, x + d, 21, z, p.lockedQuicksoilGlass);
+                    setLocal(level, box, x, 21, z + d, p.lockedQuicksoilGlass);
+                }
+            }
+        }
+    }
+
     private boolean isFloorInlayGlow(int lx, int lz) {
         if (lx <= ARENA_MIN_X || lx >= ARENA_MAX_X || lz <= ARENA_MIN_Z || lz >= ARENA_MAX_Z) {
             return false;
@@ -384,12 +439,12 @@ public final class SilverGrandThroneHallPiece extends StructurePiece {
         double dx = lx - 15.5;
         double dz = lz - 14.5;
         double r = Math.hypot(dx, dz);
-        if (Math.abs(r - 11.5) <= 0.65 || Math.abs(r - 5.5) <= 0.6 || r <= 2.15) {
-            return true;
+        int col = Math.max(lx - 18, 13 - lx);
+        int row = lz - 10;
+        if (row >= 0 && row < WING.length && col >= 0 && col < WING[row].length()) {
+            return WING[row].charAt(col) == '*';
         }
-        if (Math.abs(dz) <= 0.6 && r <= 11.5) {
-            return true;
-        }
+        if (Math.abs(r - 11.5) <= .52 || Math.abs(dx) + Math.abs(dz) == 3 || r <= 1) return true;
         // Plinth glow ring under each of the 6 Guard Pillars
         for (int px : GUARD_PILLAR_X) {
             for (int pz : GUARD_PILLAR_Z) {

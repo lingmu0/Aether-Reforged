@@ -26,7 +26,7 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.xuwu.aetherreforged.AetherReforged;
-import net.xuwu.aetherreforged.entity.lunar.AstralLunarisEntity;
+import net.xuwu.aetherreforged.client.LunarRenderEntities;
 import net.xuwu.aetherreforged.worldgen.lunar.LunarExpanseManager;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
@@ -276,19 +276,15 @@ public final class LunarMirrorWaterRenderer {
         float eclipse = LunarExpanseSkyEffects.queryEclipseProgress();
         float relY = (float) (WATER_Y - cam.y);
 
-        // Locate nearest live Astral Lunaris for subtle underwater celestial tide ripples
+        // Locate live Astral Lunaris for subtle underwater celestial tide ripples
         float bossRelX = 0.0F;
         float bossRelZ = 0.0F;
         float bossStrength = 0.0F;
-        for (Entity e : level.entitiesForRendering()) {
-            if (e instanceof AstralLunarisEntity boss && boss.isAlive()) {
-                double bx = Mth.lerp(partialTick, boss.xOld, boss.getX());
-                double bz = Mth.lerp(partialTick, boss.zOld, boss.getZ());
-                bossRelX = (float) (bx - cam.x);
-                bossRelZ = (float) (bz - cam.z);
-                bossStrength = boss.getPhase() >= 2 ? 1.0F : 0.72F;
-                break;
-            }
+        var boss = LunarRenderEntities.boss(level, null);
+        if (boss != null) {
+            bossRelX = (float) (Mth.lerp(partialTick, boss.xOld, boss.getX()) - cam.x);
+            bossRelZ = (float) (Mth.lerp(partialTick, boss.zOld, boss.getZ()) - cam.z);
+            bossStrength = boss.getPhase() >= 2 ? 1.0F : 0.72F;
         }
 
         RenderSystem.enableBlend();
